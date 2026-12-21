@@ -411,6 +411,7 @@ test("独立数据库：首页、单管理员、素材、访客和持久化", as
           body: "一段没有标题的日常。\n\n保留第二段。",
           coverId: null,
           url: "",
+          author: "",
           date: "2026-10-03T11:24:36.000Z",
           category: "",
           tags: [],

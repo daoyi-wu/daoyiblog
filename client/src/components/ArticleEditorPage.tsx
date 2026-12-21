@@ -164,6 +164,7 @@ export default function ArticleEditorPage({ onClose }: { onClose: () => void }) 
       date: new Date().toISOString(),
       coverId: null,
       url: "",
+      author: content?.profile.name ?? "",
       category: "",
       tags: [],
     };
@@ -374,7 +375,7 @@ export default function ArticleEditorPage({ onClose }: { onClose: () => void }) 
               className={rightTab === "detail" ? "active" : ""}
               onClick={() => setRightTab("detail")}
             >
-              详情
+              文章配置
             </button>
           </div>
 
@@ -569,6 +570,31 @@ export default function ArticleEditorPage({ onClose }: { onClose: () => void }) 
                       rows={3}
                       onChange={(e) => update("summary", e.target.value)}
                     />
+                  </label>
+
+                  <label className="aep-detail-field">
+                    <span>作者</span>
+                    <input
+                      value={selected.author}
+                      placeholder={`留空则显示「${content!.profile.name}」`}
+                      onChange={(e) => update("author", e.target.value)}
+                    />
+                    <small className="aep-field-hint">
+                      引用他人文章时填写原作者，留空则默认为站主。
+                    </small>
+                  </label>
+
+                  <label className="aep-detail-field">
+                    <span>原文链接</span>
+                    <input
+                      value={selected.url}
+                      placeholder="https://…（引用文章时填写）"
+                      type="url"
+                      onChange={(e) => update("url", e.target.value)}
+                    />
+                    <small className="aep-field-hint">
+                      填写后显示在文章摘要下方，可点击跳转到原文。
+                    </small>
                   </label>
 
                   <div className="aep-detail-field">

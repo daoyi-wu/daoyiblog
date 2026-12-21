@@ -33,6 +33,7 @@ export const articleSchema = z.object({
   date: articleDateSchema,
   coverId: mediaId,
   url: webLink,
+  author: text(60).default(""),
   category: text(80).default(""),
   tags: z.array(text(40)).max(12).default([]),
 });
@@ -493,6 +494,8 @@ export const contentSchema = z
       aboutBody: text(5000).default(DEFAULT_ABOUT_BODY),
       eyebrow: text(100),
       motto: text(150),
+      // 文章页博主卡片里的一行标签，由「关于/个人资料」编辑器维护
+      tags: z.array(text(24)).max(8).default([]),
     }),
     social: z.object({
       github: webLink,

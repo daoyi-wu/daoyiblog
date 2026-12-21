@@ -15,6 +15,7 @@ test("纯文字可无封面和标题，兼容旧日期并校验新时间戳", ()
     body: "只写一点日常。",
     coverId: null,
     url: "",
+    author: "",
     date: "2026-10-03T11:24:36.123Z",
     category: "",
     tags: [],

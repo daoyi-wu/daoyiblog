@@ -53,6 +53,16 @@ export function readHome(db: DatabaseSync): HomeResponse {
   content.theme ??= "fresh";
   content.profile.avatarId ??= null;
   content.profile.aboutBody ??= DEFAULT_ABOUT_BODY;
+  content.profile.tags = Array.isArray(content.profile.tags)
+    ? Array.from(
+        new Set(
+          content.profile.tags
+            .map((tag) => String(tag ?? "").trim())
+            .filter(Boolean)
+            .slice(0, 8),
+        ),
+      )
+    : [];
   content.social.xiaohongshu ??= "";
   content.social.bilibili ??= "";
   content.friends ??= [];
@@ -60,6 +70,8 @@ export function readHome(db: DatabaseSync): HomeResponse {
   for (const article of content.articles || []) {
     article.category ??= "";
     article.tags ??= [];
+    article.author ??= "";
+    article.url ??= "";
   }
   // 老数据没有分类/标签词表时，从现有文章里推导一份（之后由编辑页保存时落库）
   if (!Array.isArray(content.taxonomy)) {

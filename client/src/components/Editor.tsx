@@ -471,6 +471,14 @@ function ContentEditor({
     if (!tags.includes(tag) && tags.length < 12) update("tags", [...tags, tag]);
     setTagDraft("");
   };
+  const commitProfileTag = () => {
+    const tag = tagDraft.trim();
+    if (!tag) return;
+    const tags = Array.isArray(entry?.tags) ? (entry.tags as string[]) : [];
+    if (!tags.includes(tag) && tags.length < 8)
+      update("tags", [...tags, tag]);
+    setTagDraft("");
+  };
   const file = async (
     e: ChangeEvent<HTMLInputElement>,
     field: string,
@@ -665,6 +673,47 @@ function ContentEditor({
                   {field("aboutBody", "认识我正文", true)}
                   {field("eyebrow", "顶部标签")}
                   {field("motto", "页脚寄语")}
+                  <div className="editor-tags-field">
+                    <span>博客标签</span>
+                    <input
+                      value={tagDraft}
+                      placeholder="输入后按回车添加（最多 8 个）"
+                      onChange={(e) => setTagDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.nativeEvent.isComposing) return;
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          commitProfileTag();
+                        } else if (e.key === "Backspace" && !tagDraft) {
+                          const tags = (entry?.tags as string[]) ?? [];
+                          if (tags.length)
+                            update("tags", tags.slice(0, -1));
+                        }
+                      }}
+                      onBlur={commitProfileTag}
+                    />
+                    <div className="tag-chips">
+                      {((entry?.tags as string[]) ?? []).map((tag) => (
+                        <button
+                          type="button"
+                          className="tag-chip"
+                          key={tag}
+                          aria-label={`删除标签 ${tag}`}
+                          onClick={() =>
+                            update(
+                              "tags",
+                              ((entry?.tags as string[]) ?? []).filter(
+                                (item) => item !== tag,
+                              ),
+                            )
+                          }
+                        >
+                          {tag} ×
+                        </button>
+                      ))}
+                    </div>
+                    <small>这些标签会显示在文章页左侧的博主卡片里。</small>
+                  </div>
                   {field("xiaohongshu", "小红书主页链接")}
                   {field("wechat", "微信号")}
                   {asset("wechatQrId", "微信二维码")}

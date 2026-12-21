@@ -1824,6 +1824,26 @@ img.project-cover {
   padding-left: 14px;
   margin-bottom: 16px;
 }
+.reading-author {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--theme-muted, #8b9280);
+}
+.reading-source {
+  display: block;
+  margin: 0 0 14px;
+  font-size: 12px;
+  color: var(--theme-muted, #98a087);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.reading-source:hover {
+  color: #6f8a17;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .prose {
   font-size: 14px;
   line-height: 1.8;
@@ -2606,6 +2626,15 @@ img.project-cover {
   background: var(--theme-panel, #fff);
   padding: 16px;
 }
+.article-author-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 200px;
+}
+.article-author-card .article-nav-stats {
+  flex: 1;
+  align-content: center;
+}
 .article-author-profile {
   display: flex;
   align-items: center;
@@ -2692,6 +2721,52 @@ img.project-cover {
   border: 1px solid var(--line);
   border-radius: 999px;
   font-size: 12px;
+}
+/* 博主卡片里的一行标签，颜色各不相同但都取自站点低饱和色系 */
+.author-tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.author-tag {
+  padding: 3px 8px;
+  border-radius: 5px;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.author-tag-1 {
+  background: #e7f0c6;
+  color: #4b5a1e;
+}
+.author-tag-2 {
+  background: #fde7cf;
+  color: #7a4a1e;
+}
+.author-tag-3 {
+  background: #dceff0;
+  color: #1f5a5e;
+}
+.author-tag-4 {
+  background: #e8e2f3;
+  color: #4a3a6e;
+}
+.author-tag-5 {
+  background: #f5e0e6;
+  color: #6e3a4a;
+}
+.author-tag-6 {
+  background: #e2eee2;
+  color: #2f5c34;
+}
+.author-tag-7 {
+  background: #f0ead9;
+  color: #6b5a1f;
+}
+.author-tag-8 {
+  background: #dfe7f1;
+  color: #2c4a6e;
 }
 .article-side-card > h2 {
   margin-bottom: 12px;
@@ -3007,6 +3082,21 @@ img.project-cover {
 .article-engagement .share-trigger-inline:hover {
   background: none;
   border-color: transparent;
+  color: #6f8a17;
+}
+/* 卡片统计行里的「分享」：和「阅读/点赞/评论」同款，放在评论后面 */
+.article-card-stats .share-trigger-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 11px;
+  color: var(--theme-muted, #8b9280);
+}
+.article-card-stats .share-trigger-stat:hover {
+  background: none;
   color: #6f8a17;
 }
 .dialog.share-dialog {
@@ -3802,6 +3892,27 @@ body:has(.admin-bar) .toast {
   gap: 10px;
   font-size: 12px;
   color: var(--theme-muted, #6d775e);
+}
+.editor-tags-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--theme-muted, #6d775e);
+}
+.editor-tags-field input {
+  width: 100%;
+  border: 1px solid var(--theme-input-line, #dde3d2);
+  border-radius: 5px;
+  padding: 10px 12px;
+  color: var(--ink, #30382a);
+  background: var(--theme-field, #fdfef9);
+  font-size: 13px;
+}
+.editor-tags-field small {
+  font-size: 10px;
+  color: var(--theme-muted, #929c83);
+  line-height: 1.6;
 }
 .asset-field > div {
   display: flex;

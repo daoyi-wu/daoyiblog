@@ -310,9 +310,6 @@ function ContentBody({
         {label}
       </button>
       <div className="reading-toolbar-actions">
-        {panel === "articles" && article && (
-          <ArticleShareButton article={article} variant="toolbar" />
-        )}
         {onEdit && (
           <EditButton
             onClick={onEdit}
@@ -361,8 +358,22 @@ function ContentBody({
             {article.title.trim() && (
               <DetailHeading>{article.title}</DetailHeading>
             )}
+            {article.author.trim() && (
+              <p className="reading-author">作者 · {article.author}</p>
+            )}
             {article.summary.trim() && (
               <p className="reading-summary">{article.summary}</p>
+            )}
+            {article.url && (
+              <a
+                className="reading-source"
+                href={article.url}
+                target="_blank"
+                rel="noreferrer"
+                title={article.url}
+              >
+                原文链接 · {article.url}
+              </a>
             )}
             {(article.category || article.tags?.length > 0) && (
               <div className="article-taxonomy">
@@ -379,17 +390,6 @@ function ContentBody({
               </div>
             )}
             <MarkdownView source={article.body} />
-            {article.url && (
-              <a
-                className="button dark"
-                href={article.url}
-                target="_blank"
-                rel="noreferrer"
-              >
-                阅读原文
-                <ArrowUpRight size={16} />
-              </a>
-            )}
             <ArticleExtras article={article} />
           </article>
         ) : (
@@ -413,6 +413,18 @@ function ContentBody({
                     <span><b>{articleTags.length}</b><small>{archiveLabels.unitTags}</small></span>
                     <span><b>{content!.articles.reduce((total, article) => total + articleWordCount(article), 0)}</b><small>{archiveLabels.unitWords}</small></span>
                   </div>
+                  {(content!.profile.tags || []).length > 0 && (
+                    <div className="author-tag-row">
+                      {(content!.profile.tags || []).map((item, index) => (
+                        <span
+                          key={item}
+                          className={`author-tag author-tag-${(index % 8) + 1}`}
+                        >
+                          {item}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                   {content!.social.github && (
                     <a
                       className="article-author-link"
@@ -465,9 +477,10 @@ function ContentBody({
                           <span>阅读 {metrics?.views[a.id] || 0}</span>
                           <span>点赞 {metrics?.likes[a.id] || 0}</span>
                           <span>评论 {metrics?.comments[a.id] || 0}</span>
+                          <ArticleShareButton article={a} variant="stat" />
                         </div>
                         <div className="article-byline">
-                          <span>{content!.profile.name}</span>
+                          <span>{a.author.trim() || content!.profile.name}</span>
                           <span>{a.date.slice(0, 10).replaceAll("-", ".")}</span>
                           <span>约 {articleWordCount(a)} 字</span>
                         </div>
@@ -480,7 +493,6 @@ function ContentBody({
                         <span>NO COVER</span>
                       )}
                     </div>
-                    <ArticleShareButton article={a} variant="card" />
                   </article>
                 ))}
                 {!displayedArticles.length && (

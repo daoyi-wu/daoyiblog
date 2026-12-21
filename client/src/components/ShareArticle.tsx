@@ -74,31 +74,6 @@ function ShareDialog({
       notify("复制失败，请手动选中链接后复制。");
     }
   };
-  const nativeShare = async () => {
-    try {
-      await navigator.share({ title, text: text || title, url });
-    } catch (error) {
-      if ((error as Error).name !== "AbortError")
-        notify("系统分享不可用，请复制链接。");
-    }
-  };
-  const targets = [
-    {
-      key: "weibo",
-      label: "微博",
-      href: `https://service.weibo.com/share/share.php?url=${encodeURIComponent(url)}&title=${encodeURIComponent(`《${title}》`)}`,
-    },
-    {
-      key: "qq",
-      label: "QQ",
-      href: `https://connect.qq.com/widget/shareqq/index.html?url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}&summary=${encodeURIComponent(text || title)}`,
-    },
-    {
-      key: "x",
-      label: "X",
-      href: `https://twitter.com/intent/tweet?url=${encodeURIComponent(url)}&text=${encodeURIComponent(title)}`,
-    },
-  ];
   return (
     <Dialog
       title="分享这篇文章"
@@ -125,35 +100,16 @@ function ShareDialog({
           <p>微信扫一扫，发给好友或分享到朋友圈</p>
         </div>
       )}
-      <div className="share-targets">
-        {targets.map((target) => (
-          <a
-            key={target.key}
-            className="share-target"
-            href={target.href}
-            target="_blank"
-            rel="noreferrer"
-          >
-            {target.label}
-          </a>
-        ))}
-        {typeof navigator.share === "function" && (
-          <button type="button" className="share-target" onClick={() => void nativeShare()}>
-            <Share2 size={14} />
-            系统分享
-          </button>
-        )}
-      </div>
     </Dialog>
   );
 }
 
 export function ArticleShareButton({
   article,
-  variant = "toolbar",
+  variant = "inline",
 }: {
   article: ShareArticle;
-  variant?: "toolbar" | "card" | "inline";
+  variant?: "toolbar" | "card" | "inline" | "stat";
 }) {
   const [open, setOpen] = useState(false);
   const title = article.title.trim() || "未命名文字";
