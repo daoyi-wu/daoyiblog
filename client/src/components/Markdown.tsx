@@ -85,6 +85,62 @@ function inlineMarkdown(value: string) {
     .replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>");
 }
 
+function decodeEntities(value: string) {
+  return value
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+
+// 表格单元格：支持用 <div style="width:55px">…</div> 指定该列宽度（单元格里会显示内部文字）
+function parseTableCell(raw: string): { html: string; width?: string } {
+  let text = raw.trim();
+  let width: string | undefined;
+  const decoded = decodeEntities(text).trim();
+  const wrapped =
+    /^<div\b[^>]*\bwidth\s*:\s*(\d+)\s*(?:px)?[^>]*>([\s\S]*?)<\/div>$/i.exec(
+      decoded,
+    );
+  if (wrapped) {
+    width = `${wrapped[1]}px`;
+    text = wrapped[2].trim();
+  } else {
+    // 先还原 &lt;/&amp; 等实体，再交给 inlineMarkdown 统一转义，避免双重转义
+    text = decoded;
+  }
+  return { html: inlineMarkdown(text), width };
+}
+
+function splitTableRow(line: string): string[] {
+  let text = line.trim();
+  if (text.startsWith("|")) text = text.slice(1);
+  if (text.endsWith("|")) text = text.slice(0, -1);
+  const cells: string[] = [];
+  let current = "";
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (char === "\\" && text[i + 1] === "|") {
+      current += "|";
+      i++;
+      continue;
+    }
+    if (char === "|") {
+      cells.push(current.trim());
+      current = "";
+      continue;
+    }
+    current += char;
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+function isTableSeparator(line: string) {
+  return /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)+\|?\s*$/.test(line);
+}
+
 export interface MarkdownHeading {
   id: string;
   level: number;
@@ -118,7 +174,8 @@ export function parseMarkdown(source: string): { html: string; headings: Markdow
       quote = false;
     }
   };
-  for (const line of lines) {
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    const line = lines[lineIndex];
     if (/^```/.test(line.trim())) {
       flushParagraph();
       closeList();
@@ -176,6 +233,72 @@ export function parseMarkdown(source: string): { html: string; headings: Markdow
       closeList();
       closeQuote();
       output.push("<hr />");
+      continue;
+    }
+    // GFM 管道表格：表头行 + 分隔行 + 若干数据行
+    if (
+      line.includes("|") &&
+      lineIndex + 1 < lines.length &&
+      isTableSeparator(lines[lineIndex + 1])
+    ) {
+      flushParagraph();
+      closeList();
+      closeQuote();
+      const headerCells = splitTableRow(line);
+      const header = headerCells.map(parseTableCell);
+      const rows: string[][] = [];
+      let next = lineIndex + 2;
+      while (
+        next < lines.length &&
+        lines[next].trim() &&
+        lines[next].includes("|") &&
+        !/^```/.test(lines[next].trim())
+      ) {
+        rows.push(splitTableRow(lines[next]));
+        next++;
+      }
+      const widths = header.map((cell) =>
+        cell.width ? parseFloat(cell.width) : 0,
+      );
+      const hasWidth = widths.some((value) => value > 0);
+      // 把单元格里写的像素宽度按比例换算成列宽百分比：既尊重写的宽窄关系，
+      // 又让表格铺满正文宽度，不至于缩成一条窄条。
+      const sized = widths.filter((value) => value > 0);
+      const fallback = sized.length
+        ? sized.reduce((sum, value) => sum + value, 0) / sized.length
+        : 0;
+      const values = widths.map((value) => (value > 0 ? value : fallback));
+      const total = values.reduce((sum, value) => sum + value, 0);
+      const colgroup = hasWidth
+        ? `<colgroup>${header
+            .map(
+              (_cell, index) =>
+                `<col style="width:${((values[index] / total) * 100).toFixed(2)}%" />`,
+            )
+            .join("")}</colgroup>`
+        : "";
+      const head = `<thead><tr>${header
+        .map((cell) => `<th>${cell.html}</th>`)
+        .join("")}</tr></thead>`;
+      const body = rows.length
+        ? `<tbody>${rows
+            .map(
+              (row) =>
+                `<tr>${headerCells
+                  .map(
+                    (_cell, index) =>
+                      `<td>${parseTableCell(row[index] ?? "").html}</td>`,
+                  )
+                  .join("")}</tr>`,
+            )
+            .join("")}</tbody>`
+        : "";
+      output.push(
+        `<div class="table-wrap"><table${
+          hasWidth ? ' style="table-layout:fixed"' : ""
+        }>${colgroup}${head}${body}</table></div>`,
+      );
+      lineIndex = next - 1;
       continue;
     }
     paragraph.push(line.trim());

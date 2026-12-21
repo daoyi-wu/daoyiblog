@@ -1848,6 +1848,33 @@ img.project-cover {
   margin-left: auto;
   margin-right: 0;
 }
+.prose .table-wrap {
+  margin: 22px 0;
+  overflow-x: auto;
+}
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  white-space: normal;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.prose th,
+.prose td {
+  padding: 8px 10px;
+  border: 1px solid var(--line, #e8e8e1);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.prose thead th {
+  background: var(--theme-soft, #f0f1ea);
+  font-weight: 600;
+  color: var(--ink, #20221e);
+}
+.prose tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--theme-soft, #f0f1ea) 45%, transparent);
+}
 .article-reading > .article-time + .prose,
 .article-reading > .article-time + .reading-summary {
   margin-top: 22px;

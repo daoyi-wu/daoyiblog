@@ -646,7 +646,15 @@ export function referencedMedia(
   add(c.social.wechatQrId);
   c.photos.forEach((p) => add(p.mediaId));
   c.projects.forEach((p) => add(p.coverId));
-  c.articles.forEach((p) => add(p.coverId));
+  c.articles.forEach((p) => {
+    add(p.coverId);
+    // 正文里插入的图片（Markdown 中的 /api/media/<id>）也要算作公开引用，
+    // 否则未登录访客读取时会被当作草稿素材拒绝（404）。
+    for (const match of p.body.matchAll(/\/api\/media\/([A-Za-z0-9_-]+)/g)) {
+      const id = match[1];
+      if (id && !refs.has(id)) refs.set(id, "image");
+    }
+  });
   c.collections.forEach((p) => add(p.imageId));
   c.friends.forEach((p) => add(p.avatarId));
   c.tracks.forEach((p) => {
