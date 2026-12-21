@@ -1804,7 +1804,7 @@ img.project-cover {
   object-fit: cover;
   border-radius: 7px;
   display: block;
-  margin-bottom: 25px;
+  margin-bottom: 18px;
 }
 .reading-view > time {
   color: var(--theme-muted, #8b9280);
@@ -1813,32 +1813,130 @@ img.project-cover {
 .reading-view > :is(h1, h3) {
   font-size: 30px;
   line-height: 1.35;
-  margin: 12px 0 17px;
+  margin: 10px 0 14px;
   letter-spacing: -0.8px;
 }
 .reading-summary {
-  font-size: 16px;
+  font-size: 15px;
   color: var(--theme-muted, #758161);
   line-height: 1.7;
   border-left: 3px solid var(--lime);
-  padding-left: 17px;
-  margin-bottom: 24px;
+  padding-left: 14px;
+  margin-bottom: 16px;
 }
 .prose {
   font-size: 14px;
-  line-height: 1.95;
+  line-height: 1.8;
   color: var(--theme-prose, #545c4a);
-  white-space: pre-wrap;
+  /* 渲染器会用换行拼接各块级节点，保留空白会让每个标签之间多出整整一行 */
+  white-space: normal;
+}
+.prose > :first-child {
+  margin-top: 0;
+}
+.prose > :last-child {
+  margin-bottom: 0;
+}
+.prose :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--ink, #20221e);
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 22px 0 10px;
+  letter-spacing: -0.2px;
+}
+.prose h1 {
+  font-size: 1.55em;
+}
+.prose h2 {
+  font-size: 1.4em;
+}
+.prose h3 {
+  font-size: 1.2em;
+}
+.prose h4 {
+  font-size: 1.08em;
+}
+.prose :is(h5, h6) {
+  font-size: 1em;
 }
 .prose p {
-  margin-bottom: 20px;
+  margin: 0 0 12px;
+}
+.prose ul,
+.prose ol {
+  margin: 8px 0 14px;
+  padding-left: 1.5em;
+}
+.prose li {
+  margin: 2px 0;
+  padding-left: 2px;
+}
+.prose li::marker {
+  color: var(--theme-accent, #8da832);
+}
+.prose li > :is(ul, ol) {
+  margin: 2px 0;
+}
+.prose li > p {
+  margin: 0;
+}
+.prose a {
+  color: var(--theme-accent, #779b1c);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.prose strong {
+  font-weight: 600;
+  color: var(--ink, #20221e);
+}
+.prose blockquote {
+  margin: 12px 0;
+  padding: 8px 14px;
+  border-left: 3px solid var(--lime);
+  border-radius: 0 6px 6px 0;
+  background: var(--theme-soft, #f0f1ea);
+  color: var(--theme-muted, #717c62);
+}
+.prose hr {
+  margin: 20px 0;
+  border: 0;
+  border-top: 1px solid var(--line, #e8e8e1);
+}
+.prose code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.9em;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--theme-soft, #f0f1ea);
+}
+.prose pre {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--theme-soft, #f0f1ea);
+  overflow-x: auto;
+  white-space: pre;
+  line-height: 1.6;
+}
+.prose pre code {
+  padding: 0;
+  background: none;
+  font-size: 0.9em;
 }
 .prose img {
   display: block;
   max-width: 100%;
   height: auto;
-  margin: 1.5em auto 1.5em 0;
+  margin: 14px auto 14px 0;
   border-radius: 8px;
+}
+/* Markdown 单图段落：段落与图片只留一份外边距，避免叠加成大片空白 */
+.prose p:has(> img:only-child) {
+  margin: 14px 0;
+}
+.prose p:has(> img:only-child) img {
+  margin-top: 0;
+  margin-bottom: 0;
 }
 .prose img[data-align="center"] {
   margin-left: auto;
@@ -1849,7 +1947,7 @@ img.project-cover {
   margin-right: 0;
 }
 .prose .table-wrap {
-  margin: 22px 0;
+  margin: 14px 0;
   overflow-x: auto;
 }
 .prose table {
@@ -1861,7 +1959,7 @@ img.project-cover {
 }
 .prose th,
 .prose td {
-  padding: 8px 10px;
+  padding: 7px 10px;
   border: 1px solid var(--line, #e8e8e1);
   text-align: left;
   vertical-align: top;
@@ -1877,7 +1975,7 @@ img.project-cover {
 }
 .article-reading > .article-time + .prose,
 .article-reading > .article-time + .reading-summary {
-  margin-top: 22px;
+  margin-top: 16px;
 }
 .article-reading .prose,
 .article-reading .reading-summary {
@@ -2845,7 +2943,7 @@ img.project-cover {
   font-size: 12px;
 }
 .article-taxonomy {
-  margin: 0 0 22px;
+  margin: 0 0 14px;
 }
 .article-engagement {
   display: flex;
@@ -5286,12 +5384,12 @@ body:has(.admin-bar) .toast {
 .section-content .reading-cover {
   height: clamp(240px, 36svh, 400px);
 }
-.section-content .reading-view :is(h1, h3) {
+.section-content .reading-view > :is(h1, h3) {
   font-size: clamp(28px, 3vw, 42px);
 }
 .section-content .prose {
   font-size: 16px;
-  line-height: 2;
+  line-height: 1.85;
 }
 .section-content .collection-list {
   grid-template-columns: repeat(3, minmax(0, 1fr));

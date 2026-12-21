@@ -153,7 +153,7 @@ export function parseMarkdown(source: string): { html: string; headings: Markdow
   const usage = new Map<string, number>();
   const output: string[] = [];
   let paragraph: string[] = [];
-  let list = false;
+  let list: "ul" | "ol" | null = null;
   let code = false;
   let quote = false;
   const flushParagraph = () => {
@@ -164,8 +164,8 @@ export function parseMarkdown(source: string): { html: string; headings: Markdow
   };
   const closeList = () => {
     if (list) {
-      output.push("</ul>");
-      list = false;
+      output.push(`</${list}>`);
+      list = null;
     }
   };
   const closeQuote = () => {
@@ -202,12 +202,15 @@ export function parseMarkdown(source: string): { html: string; headings: Markdow
       output.push(`<h${heading[1].length} id="${id}">${inlineMarkdown(text)}</h${heading[1].length}>`);
       continue;
     }
-    if (/^\s*([-*+]|\d+\.)\s+/.test(line)) {
+    const listItem = /^\s*([-*+]|\d+\.)\s+/.exec(line);
+    if (listItem) {
       flushParagraph();
       closeQuote();
-      if (!list) {
-        output.push("<ul>");
-        list = true;
+      const kind = /^\s*\d+\./.test(line) ? "ol" : "ul";
+      if (list !== kind) {
+        closeList();
+        output.push(`<${kind}>`);
+        list = kind;
       }
       output.push(`<li>${inlineMarkdown(line.replace(/^\s*([-*+]|\d+\.)\s+/, ""))}</li>`);
       continue;
@@ -224,8 +227,16 @@ export function parseMarkdown(source: string): { html: string; headings: Markdow
     }
     if (!line.trim()) {
       flushParagraph();
-      closeList();
       closeQuote();
+      // 列表项之间夹空行（loose list）时仍视为同一个列表，避免每项各自带一圈外边距
+      const nextLine = lines.slice(lineIndex + 1).find((item) => item.trim());
+      const nextIsItem = nextLine ? /^\s*([-*+]|\d+\.)\s+/.test(nextLine) : false;
+      const nextKind = nextIsItem
+        ? /^\s*\d+\./.test(nextLine!)
+          ? "ol"
+          : "ul"
+        : null;
+      if (nextKind !== list) closeList();
       continue;
     }
     if (/^---+$/.test(line.trim())) {
