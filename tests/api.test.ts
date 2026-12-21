@@ -94,6 +94,8 @@ test("独立数据库：首页、单管理员、素材、访客和持久化", as
           email: "",
           xiaohongshu: "",
           bilibili: "",
+          wechat: "",
+          wechatQrId: null,
         });
         assert.equal(home.content.projects[0].id, "sample-project");
         assert.ok(home.content.profile.avatarId);
@@ -410,6 +412,8 @@ test("独立数据库：首页、单管理员、素材、访客和持久化", as
           coverId: null,
           url: "",
           date: "2026-10-03T11:24:36.000Z",
+          category: "",
+          tags: [],
         };
         const originalDate = home.content.articles[0].date;
         const current = structuredClone(home);
@@ -1109,7 +1113,12 @@ test("独立数据库：首页、单管理员、素材、访客和持久化", as
     });
   } finally {
     db.close();
-    await rm(folder, { recursive: true, force: true });
+    await rm(folder, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    });
   }
 });
 test("悉尼时区正确处理夏令时切换与午夜", () => {

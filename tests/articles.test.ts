@@ -16,6 +16,8 @@ test("纯文字可无封面和标题，兼容旧日期并校验新时间戳", ()
     coverId: null,
     url: "",
     date: "2026-10-03T11:24:36.123Z",
+    category: "",
+    tags: [],
   };
   assert.deepEqual(articleSchema.parse(article), article);
   assert.equal(
@@ -103,7 +105,7 @@ test("列表优先摘要，摘要空白时取正文并合并换行", () => {
   );
   assert.equal(articleExcerpt({ summary: "", body: "" }), "");
   assert.equal(
-    articleExcerpt({ summary: "", body: "文".repeat(301) }),
-    "文".repeat(300) + "…",
+    articleExcerpt({ summary: "", body: "文".repeat(201) }),
+    "文".repeat(200) + "…",
   );
 });

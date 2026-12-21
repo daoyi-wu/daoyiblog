@@ -10,7 +10,7 @@ const themeColors: Record<SiteTheme, string> = {
 export function themeCatAsset(theme: SiteTheme = "fresh") {
   return theme === "blush"
     ? "/assets/themes/cartoon-cat.svg"
-    : "/assets/cat.svg";
+    : "/assets/bull.svg";
 }
 
 export function useSiteTheme(theme: SiteTheme = "fresh") {

@@ -21,8 +21,8 @@ export function Friends() {
         <span className="friends-empty-icon" aria-hidden="true">
           <Link2 size={26} />
         </span>
-        <h2>给朋友留个位置</h2>
-        <p>这里会慢慢收集朋友们的网站。下一次来，也许就有新的相遇。</p>
+        <h2>{content!.labels.empty.friendsTitle}</h2>
+        <p>{content!.labels.empty.friends}</p>
       </div>
     );
 

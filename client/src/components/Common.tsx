@@ -9,7 +9,7 @@ export function Cat({ className = "" }: { className?: string }) {
   return (
     <img
       src={themeCatAsset(content?.theme)}
-      alt={content?.theme === "blush" ? "卡通猫标志" : "像素猫标志"}
+      alt={content?.theme === "blush" ? "卡通猫标志" : "像素牛标志"}
       className={`cat ${className}`}
     />
   );

@@ -4,8 +4,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { importAudio, importImage } from "./media.js";
 import {
   contentSchema,
+  deriveTaxonomy,
   DEFAULT_ABOUT_BODY,
   DEFAULT_LOCATION,
+  mergeLabels,
   type HomeContent,
 } from "../shared/model.js";
 export async function seed(
@@ -42,6 +44,7 @@ export async function seed(
   const c: HomeContent = {
     theme: "fresh",
     location: { ...DEFAULT_LOCATION },
+    labels: mergeLabels(undefined),
     profile: {
       name: "Momo",
       avatarId,
@@ -57,6 +60,8 @@ export async function seed(
       email: "",
       xiaohongshu: "",
       bilibili: "",
+      wechat: "",
+      wechatQrId: null,
     },
     projects: [
       {
@@ -77,6 +82,8 @@ export async function seed(
         date: "2026-09-12",
         coverId: ids[0],
         url: "",
+        category: "设计",
+        tags: ["设计", "HR", "体系"],
         body: "我喜欢那些还很小的想法。它们可能是散步时冒出来的一句话，也可能是觉得「这里还可以更好一点」的瞬间。\n\n先记录下来，再做一个能用的小版本。把下一步缩小到今天就能开始的程度，想法才会慢慢长成生活的一部分。\n\n这是一段用于展示阅读效果的示例文字，可登录后直接替换。",
       },
       {
@@ -86,6 +93,8 @@ export async function seed(
         date: "2026-09-08",
         coverId: ids[1],
         url: "",
+        category: "随笔",
+        tags: ["数字花园", "创作"],
         body: "把喜欢的图片、读到的句子，以及还没想明白的事放在一起，是整理日常的一种方式。\n\n花园不必每一天都盛开。记下一点，整理一点，留下以后再回来的入口。\n\n此为可替换的示例文字。",
       },
       {
@@ -95,9 +104,78 @@ export async function seed(
         date: "2026-09-02",
         coverId: ids[2],
         url: "",
+        category: "生活",
+        tags: ["摄影", "日常"],
         body: "有时候，一天最值得记住的部分，只是树叶间的一点光，或走过海边时刚好吹来的风。\n\n想把这些微小又明亮的片刻收藏起来。等忙碌的时候，回来看看。\n\n此为可替换的示例文字。",
       },
+      {
+        id: "demo-start-2024-03",
+        title: "春天开始前的准备",
+        summary: "给新一年留一个安静的开头。",
+        date: "2024-03-18",
+        coverId: ids[3],
+        url: "",
+        category: "随笔",
+        tags: ["春天", "计划"],
+        body: "春天来了，先把桌面整理干净，把想做的事写下来。\n\n有些计划不必很宏大，只要能让我在普通的日子里，继续保持好奇。",
+      },
+      {
+        id: "demo-start-2024-11",
+        title: "十一月的学习笔记",
+        summary: "记录一些关于结构和效率的思考。",
+        date: "2024-11-07",
+        coverId: architecture,
+        url: "",
+        category: "技术向",
+        tags: ["学习", "效率"],
+        body: "把复杂问题拆开，是每个技术人都要反复练习的能力。\n\n先找到最小的可验证单元，再一步步往外扩展，答案会慢慢清晰。",
+      },
+      {
+        id: "demo-start-2025-06",
+        title: "六月的设计散步",
+        summary: "从街角招牌到日常排版。",
+        date: "2025-06-21",
+        coverId: poster,
+        url: "",
+        category: "设计",
+        tags: ["设计", "城市"],
+        body: "走在路上，会不自觉地留意招牌、海报和橱窗。\n\n好的设计常常不是大声宣告，而是在你需要的时候，刚好把信息递过来。",
+      },
+      {
+        id: "demo-start-2025-12",
+        title: "年末的收纳与告别",
+        summary: "把不再需要的东西轻轻放下。",
+        date: "2025-12-28",
+        coverId: ids[1],
+        url: "",
+        category: "生活",
+        tags: ["收纳", "年度总结"],
+        body: "年末适合做一点整理。抽屉、相册，还有那些一直没来得及面对的情绪。\n\n留下真正重要的，才能给新的日子腾出位置。",
+      },
+      {
+        id: "demo-start-2026-01",
+        title: "一月，重新出发",
+        summary: "新的一年，从写下第一句话开始。",
+        date: "2026-01-05",
+        coverId: hero,
+        url: "",
+        category: "创作集",
+        tags: ["写作", "新开始"],
+        body: "一月总是有一种重新开始的力量。\n\n我把新的想法放进这篇文字里，也把旧的犹豫留在身后。",
+      },
+      {
+        id: "demo-start-2026-09",
+        title: "九月的两篇小记",
+        summary: "同一月份里，也可以有多个节点。",
+        date: "2026-09-25",
+        coverId: ids[0],
+        url: "",
+        category: "技术向",
+        tags: ["小记", "九月"],
+        body: "时间轴分组按年份和月份展示，同一个月份里的内容会排在一起。\n\n这样既能快速定位，也保留了日记式的节奏。",
+      },
     ],
+    taxonomy: [],
     photos: [
       {
         id: "sydney",
@@ -166,6 +244,7 @@ export async function seed(
       },
     ],
   };
+  c.taxonomy = deriveTaxonomy(c.articles);
   contentSchema.parse(c);
   db.prepare("INSERT INTO site_content(id,revision,data) VALUES(1,1,?)").run(
     JSON.stringify(c),

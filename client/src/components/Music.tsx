@@ -12,7 +12,8 @@ import {
   Music2,
   Volume2,
   Heart,
-  Mail,
+  MessageSquareText,
+  Copy,
   ArrowUpRight,
   SkipBack,
   SkipForward,
@@ -24,7 +25,7 @@ import {
 } from "lucide-react";
 import { useSite } from "../store";
 import { mediaUrl } from "../../../shared/model";
-import { Dialog, EditButton, Empty } from "./Common";
+import { Dialog, EditButton, Empty, SafeImage } from "./Common";
 import { MusicCover } from "./MusicCover";
 import {
   nextTrackId,
@@ -300,22 +301,17 @@ function XiaohongshuIcon() {
     </svg>
   );
 }
-function BilibiliIcon() {
+function WechatIcon() {
   return (
     <svg
-      width="18"
-      height="18"
+      width="19"
+      height="19"
       viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
+      fill="currentColor"
       aria-hidden="true"
     >
-      <path d="m7 2 3 4m7-4-3 4" />
-      <rect x="2" y="6" width="20" height="15" rx="3" />
-      <path d="m7 11 1 3m9-3-1 3m-6 3 2 1 2-1" />
+      <path d="M9.1 3C5.2 3 2 5.6 2 8.8c0 1.9 1.1 3.6 2.8 4.7l-.7 2.3 2.6-1.3c.8.2 1.6.3 2.4.3h.6a5.6 5.6 0 0 1-.2-1.5c0-3.3 3.2-5.9 7.1-5.9h.4C16.2 5.1 13 3 9.1 3ZM6.7 7.4a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8Zm4.8 0a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8Z" />
+      <path d="M22 13.2c0-2.6-2.6-4.7-5.8-4.7s-5.8 2.1-5.8 4.7 2.6 4.7 5.8 4.7c.7 0 1.4-.1 2-.3l2.1 1.1-.6-1.9c1.4-.9 2.3-2.2 2.3-3.6Zm-7.7-1.5a.7.7 0 1 1 0-1.4.7.7 0 0 1 0 1.4Zm3.8 0a.7.7 0 1 1 0-1.4.7.7 0 0 1 0 1.4Z" />
     </svg>
   );
 }
@@ -403,29 +399,31 @@ function PlaybackModeButton({
 }
 function PlaylistDialog({ onClose }: { onClose: () => void }) {
   const p = useContext(Context);
+  const { content } = useSite();
+  const labels = content!.labels.music;
   return (
     <Dialog
       title="音乐列表"
-      eyebrow={`ON REPEAT / ${p.tracks.length} 首歌曲`}
+      eyebrow={labels.listEyebrow.replace("{count}", String(p.tracks.length))}
       wide
       className="playlist-dialog"
       onClose={onClose}
     >
       {p.track ? (
         <>
-          <aside className="playlist-current" aria-label="当前歌曲">
+          <aside className="playlist-current" aria-label={labels.current}>
             <div className="playlist-current-summary">
               <MusicCover
                 className="playlist-current-cover"
                 coverId={p.track.coverId}
                 audioId={p.track.audioId}
-                alt={`${p.track.title || "当前歌曲"} 封面`}
+                alt={`${p.track.title || labels.current} 封面`}
               />
               <div>
                 <span className="playlist-current-status">
-                  {p.playing ? "正在播放" : "当前选择"}
+                  {p.playing ? labels.playing : labels.selected}
                 </span>
-                <h3>{p.track.title || "未命名歌曲"}</h3>
+                <h3>{p.track.title || labels.unnamed}</h3>
                 {p.track.artist && <p>{p.track.artist}</p>}
               </div>
             </div>
@@ -470,7 +468,7 @@ function PlaylistDialog({ onClose }: { onClose: () => void }) {
               <li key={track.id}>
                 <button
                   className="playlist-track"
-                  aria-label={`切换到 ${track.title || "未命名歌曲"}`}
+                  aria-label={`切换到 ${track.title || labels.unnamed}`}
                   aria-pressed={p.track?.id === track.id}
                   onClick={() => p.select(track.id)}
                 >
@@ -484,12 +482,12 @@ function PlaylistDialog({ onClose }: { onClose: () => void }) {
                     alt=""
                   />
                   <span className="playlist-track-info">
-                    <strong>{track.title || "未命名歌曲"}</strong>
+                    <strong>{track.title || labels.unnamed}</strong>
                     {track.artist && <small>{track.artist}</small>}
                   </span>
                   {p.track?.id === track.id && (
                     <span className="playlist-track-status">
-                      {p.playing ? "播放中" : "已选择"}
+                      {p.playing ? labels.playingShort : labels.selectedShort}
                     </span>
                   )}
                 </button>
@@ -500,7 +498,7 @@ function PlaylistDialog({ onClose }: { onClose: () => void }) {
       ) : (
         <Empty>
           <Music2 size={32} />
-          还没有歌曲，添加音乐后就会显示在这里。
+          {labels.emptyTrack}
         </Empty>
       )}
     </Dialog>
@@ -515,9 +513,13 @@ export function MusicCard({
 }) {
   const p = useContext(Context);
   const { content, stats, like, notify } = useSite();
+  const labels = content!.labels.music;
   const [liking, setLiking] = useState(false);
   const [playlistOpen, setPlaylistOpen] = useState(false);
+  const [wechatOpen, setWechatOpen] = useState(false);
+  const [wechatCopied, setWechatCopied] = useState(false);
   const volumeOptions = useRef<HTMLDetailsElement>(null);
+  const wechatWrap = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const closeVolume = (event: PointerEvent) => {
       const options = volumeOptions.current;
@@ -528,16 +530,29 @@ export function MusicCard({
       )
         options.open = false;
     };
+    const closeWechat = (event: PointerEvent) => {
+      const wrap = wechatWrap.current;
+      if (
+        wrap &&
+        event.target instanceof Node &&
+        !wrap.contains(event.target)
+      )
+        setWechatOpen(false);
+    };
     document.addEventListener("pointerdown", closeVolume);
-    return () => document.removeEventListener("pointerdown", closeVolume);
+    document.addEventListener("pointerdown", closeWechat);
+    return () => {
+      document.removeEventListener("pointerdown", closeVolume);
+      document.removeEventListener("pointerdown", closeWechat);
+    };
   }, []);
   return (
     <section className="card music-card" aria-label="音乐与联系">
       <div className="music-heading">
         <Music2 size={25} />
         <div>
-          <span className="eyebrow">ON REPEAT</span>
-          <h2>此刻的旋律</h2>
+          <span className="eyebrow">{labels.eyebrow}</span>
+          <h2>{labels.title}</h2>
         </div>
         <div className="music-actions">
           <EditButton onClick={onEdit} label="编辑音乐" />
@@ -596,8 +611,8 @@ export function MusicCard({
           alt={p.track ? `${p.track.title} 封面` : "音乐封面"}
         />
         <div className="music-info">
-          <strong>{p.track?.title || "等一首喜欢的歌"}</strong>
-          <small>{p.track?.artist || "登录后添加音乐"}</small>
+          <strong>{p.track?.title || labels.emptyTrack}</strong>
+          <small>{p.track?.artist || labels.emptyArtist}</small>
           <PlaybackProgress player={p} />
         </div>
         <button
@@ -620,33 +635,57 @@ export function MusicCard({
         </div>
       )}
       <div className="social-row">
-        {content?.social.github ? (
-          <a
+        <button className="social-link" onClick={onContact}>
+          <MessageSquareText size={18} />
+          <span>留言板</span>
+        </button>
+        <div className="wechat-wrap" ref={wechatWrap}>
+          <button
             className="social-link"
-            href={content.social.github}
-            target="_blank"
-            rel="noreferrer"
+            aria-expanded={wechatOpen}
+            onClick={() => setWechatOpen((open) => !open)}
           >
-            <GithubIcon />
-            <span>GitHub</span>
-          </a>
-        ) : (
-          <button className="social-link" onClick={onContact}>
-            <GithubIcon />
-            <span>GitHub</span>
+            <WechatIcon />
+            <span>微信</span>
           </button>
-        )}
-        {content?.social.email ? (
-          <a className="social-link" href={`mailto:${content.social.email}`}>
-            <Mail size={18} />
-            <span>Email</span>
-          </a>
-        ) : (
-          <button className="social-link" onClick={onContact}>
-            <Mail size={18} />
-            <span>Email</span>
-          </button>
-        )}
+          {wechatOpen && (
+            <div className="wechat-popover" aria-label="微信联系方式">
+              {content?.social.wechatQrId ? (
+                <SafeImage
+                  className="wechat-qr"
+                  src={mediaUrl(content.social.wechatQrId)}
+                  alt="微信二维码"
+                />
+              ) : (
+                <p className="wechat-empty">二维码还没上传</p>
+              )}
+              {content?.social.wechat ? (
+                <div className="wechat-id">
+                  <span>{content.social.wechat}</span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const id = content.social.wechat;
+                      try {
+                        await navigator.clipboard.writeText(id);
+                        setWechatCopied(true);
+                        notify("微信号已复制。");
+                        setTimeout(() => setWechatCopied(false), 1800);
+                      } catch {
+                        notify("复制失败，请手动复制。");
+                      }
+                    }}
+                  >
+                    <Copy size={12} />
+                    {wechatCopied ? "已复制" : "复制"}
+                  </button>
+                </div>
+              ) : (
+                <p className="wechat-empty">微信号还没填</p>
+              )}
+            </div>
+          )}
+        </div>
         {content?.social.xiaohongshu ? (
           <a
             className="social-link xiaohongshu-link"
@@ -664,25 +703,6 @@ export function MusicCard({
           >
             <XiaohongshuIcon />
             <span>小红书</span>
-          </button>
-        )}
-        {content?.social.bilibili ? (
-          <a
-            className="social-link bilibili-link"
-            href={content.social.bilibili}
-            target="_blank"
-            rel="noreferrer"
-          >
-            <BilibiliIcon />
-            <span>Bilibili</span>
-          </a>
-        ) : (
-          <button
-            className="social-link bilibili-link"
-            onClick={() => notify("Bilibili 主页暂未公开。")}
-          >
-            <BilibiliIcon />
-            <span>Bilibili</span>
           </button>
         )}
         <button

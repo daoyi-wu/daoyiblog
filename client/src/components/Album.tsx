@@ -130,17 +130,19 @@ function PhotoWall({
 
 export function Album({
   id,
+  photos: visiblePhotos,
   onSelect,
   onEdit,
   fullPage = false,
 }: {
   id?: string;
+  photos?: Photo[];
   onSelect: (id: string) => void;
   onEdit?: () => void;
   fullPage?: boolean;
 }) {
   const { content } = useSite();
-  const photos = content!.photos;
+  const photos = visiblePhotos ?? content!.photos;
   const photo = photos.find((p) => p.id === id);
   const at = photos.findIndex((p) => p.id === id);
   const wall = useRef<HTMLDivElement>(null);
@@ -233,7 +235,7 @@ export function Album({
         {photos.length ? (
           <PhotoWall photos={photos} onOpen={openPhoto} wallRef={wall} />
         ) : (
-          <Empty>相册还空着，期待下一张喜欢的照片。</Empty>
+          <Empty>{content!.labels.empty.photos}</Empty>
         )}
       </section>
       {photo && (

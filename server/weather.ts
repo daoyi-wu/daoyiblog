@@ -19,8 +19,8 @@ export function createWeatherService(fetcher: typeof fetch = fetch) {
     const key = weatherLocationKey(location);
     let entry = cache.get(key);
     if (!entry) {
-      // Bound the cache used by saved locations and admin previews.
-      if (cache.size >= 32) cache.delete(cache.keys().next().value!);
+      // Bound the cache used by saved locations, admin previews and visitor locations.
+      if (cache.size >= 128) cache.delete(cache.keys().next().value!);
       entry = { cached: null, nextFetch: 0, pending: null };
       cache.set(key, entry);
     }

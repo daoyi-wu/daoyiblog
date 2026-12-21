@@ -6,6 +6,7 @@ import App from "./App";
 import "./styles.css";
 import "./themes.css";
 import "./themes/retro.css";
+import "./article-editor.css";
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <SiteProvider>

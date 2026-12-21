@@ -34,3 +34,8 @@ test-results/
 assets/profile/*
 !assets/profile/avatar-demo.webp
 !assets/profile/README.md
+
+# Local deployment bundles and ad-hoc build artifacts
+deploy-package/
+*.tar.gz
+*.pid

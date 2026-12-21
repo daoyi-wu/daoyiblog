@@ -1,10 +1,11 @@
 import { lazy, Suspense, useState, useEffect, useRef } from "react";
-import { ArrowUpRight, ArrowRight } from "lucide-react";
+import { ArrowUpRight, ArrowRight, Search } from "lucide-react";
 import { useSite } from "./store";
 import { watchSiteDay } from "./daily-refresh";
 import { themeCatAsset, useSiteTheme } from "./theme";
 import { mediaUrl, zonedDay } from "../../shared/model";
-import { Cat, Dialog, Editable, EditButton } from "./components/Common";
+import { timeZoneCity, useViewerTimeZone } from "./visitorLocation";
+import { Cat, Dialog, EditButton } from "./components/Common";
 import {
   Hero,
   PhotoCard,
@@ -18,7 +19,8 @@ import {
   type Panel,
 } from "./components/HomeCards";
 import { MusicCard, SectionPlayer } from "./components/Music";
-import { AdminBar, LoginDialog } from "./components/Auth";
+import { AdminBar, LoginDialog, ChangePasswordDialog } from "./components/Auth";
+import ArticleEditorPage from "./components/ArticleEditorPage";
 import type { EditorSection } from "./components/Editor";
 import {
   usePageNavigation,
@@ -67,9 +69,14 @@ export default function App() {
     toast,
     auth,
     refreshAuth,
+    beginEdit,
     editing,
   } = useSite();
   useSiteTheme(content?.theme);
+  const viewerTz = useViewerTimeZone(content?.location.timeZone || "Asia/Shanghai");
+  const headerLocation = editing
+    ? [content?.location.name, content?.location.region].filter(Boolean).join(", ")
+    : timeZoneCity(viewerTz, content?.location.name || "");
   const avatarId = home?.content.profile.avatarId;
   const fallbackIcon = themeCatAsset(home?.content.theme);
   useEffect(() => {
@@ -78,15 +85,42 @@ export default function App() {
     favicon.type = avatarId ? "image/webp" : "image/svg+xml";
     favicon.href = avatarId ? mediaUrl(avatarId, true) : fallbackIcon;
   }, [avatarId, fallbackIcon]);
+  // 文章编辑用独立整页 + 独立 URL /edit；其余栏目仍是弹窗。
+  const articleEditUrl = "/edit";
   const [panel, setPanel] = useState<{ kind: Panel; id?: string } | null>(null),
-    [editor, setEditor] = useState<EditorSection | null>(null),
-    [login, setLogin] = useState(location.pathname === "/login");
+    [editor, setEditor] = useState<EditorSection | null>(
+      location.pathname === articleEditUrl ? "articles" : null,
+    ),
+    [login, setLogin] = useState(location.pathname === "/login"),
+    [headerSearch, setHeaderSearch] = useState(false),
+    [headerQuery, setHeaderQuery] = useState("");
   const route = usePageNavigation();
   const [inbox, setInbox] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   useEffect(() => {
-    if (!editing) setEditor(null);
+    // 文章编辑在独立页，draft 由该页自己建立，别在这里清掉。
+    if (!editing) setEditor((current) => (current === "articles" ? current : null));
   }, [editing]);
+  // 文章编辑：同步独立 URL，支持刷新与浏览器前进/后退。
+  const editReturnUrl = useRef("/articles");
+  useEffect(() => {
+    const isArticleEdit = editor === "articles";
+    if (isArticleEdit && location.pathname !== articleEditUrl) {
+      editReturnUrl.current = `${location.pathname}${location.search}` || "/";
+      history.pushState(null, "", articleEditUrl);
+    } else if (!isArticleEdit && location.pathname === articleEditUrl) {
+      history.replaceState(null, "", editReturnUrl.current);
+    }
+  }, [editor]);
+  useEffect(() => {
+    const sync = () => {
+      if (location.pathname === articleEditUrl) setEditor("articles");
+      else setEditor((current) => (current === "articles" ? null : current));
+    };
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
   const main = useRef<HTMLElement>(null);
   const previousRoute = useRef({ page: route.page, id: route.id });
   const now = useClock();
@@ -109,7 +143,8 @@ export default function App() {
     }
     setPanel(null);
     if (content) {
-      document.title = `${route.page === "home" ? "首页" : sectionNames[route.page]} · ${content.profile.name}`;
+      document.title =
+        route.page === "home" ? content.labels.nav.home : content.labels.nav[route.page];
       if (changedPage || changedDetail)
         main.current?.focus({ preventScroll: true });
     }
@@ -119,6 +154,21 @@ export default function App() {
     else setPanel({ kind, id });
   };
   const actions = { open, edit: setEditor };
+  const submitHeaderSearch = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (route.page === "home" || route.page === "friends") return;
+    const query = headerQuery.trim();
+    history.replaceState(null, "", pageUrl(route.page, undefined, query));
+    route.navigate(route.page, undefined, query);
+    if (!query) setHeaderSearch(false);
+  };
+  const clearHeaderSearch = () => {
+    if (route.page === "home" || route.page === "friends") return;
+    setHeaderQuery("");
+    history.replaceState(null, "", pageUrl(route.page));
+    route.navigate(route.page);
+    setHeaderSearch(false);
+  };
   if (!content)
     return (
       <div className="loading-page">
@@ -145,6 +195,11 @@ export default function App() {
           onLogin={() => setLogin(true)}
           onMessages={() => setInbox(true)}
           onTheme={() => setThemeOpen(true)}
+          onLabels={() => {
+            if (!editing) beginEdit();
+            setEditor("labels");
+          }}
+          onPassword={() => setPasswordOpen(true)}
         />
         <header className="site-header">
           <a
@@ -154,12 +209,14 @@ export default function App() {
             onClick={(event) => route.follow(event, "home")}
           >
             <span>
-              {content.profile.name.toLowerCase()}
+              {content.labels.brand.text || content.profile.name.toLowerCase()}
               <i>.</i>
             </span>
           </a>
           <nav aria-label="主导航">
-            {(["home", ...Object.keys(sectionNames)] as Page[]).map((page) => (
+            {(["home", ...Object.keys(sectionNames)] as Page[])
+              .filter((page) => page !== "friends")
+              .map((page) => (
               <a
                 key={page}
                 href={pageUrl(page)}
@@ -167,23 +224,58 @@ export default function App() {
                 aria-current={route.page === page ? "page" : undefined}
                 onClick={(event) => route.follow(event, page)}
               >
-                {page === "home" ? "首页" : sectionNames[page]}
+                {page === "home"
+                  ? content.labels.nav.home
+                  : content.labels.nav[page]}
               </a>
             ))}
           </nav>
           <div className="header-contact">
+            {route.page === "home" || route.page === "friends" ? (
+              <div className="header-search-spacer" aria-hidden="true" />
+            ) : (
+              <form
+                className={`header-search${headerSearch ? " open" : ""}`}
+                onSubmit={submitHeaderSearch}
+              >
+                {headerSearch ? (
+                  <>
+                    <input
+                      autoFocus
+                      value={headerQuery}
+                      onChange={(event) => setHeaderQuery(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") clearHeaderSearch();
+                      }}
+                      placeholder={`搜索${sectionNames[route.page]}`}
+                      aria-label={`搜索${sectionNames[route.page]}`}
+                      onBlur={() => {
+                        if (!headerQuery.trim()) clearHeaderSearch();
+                      }}
+                    />
+                    <button type="submit" aria-label="搜索">
+                      <Search size={15} />
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="header-search-open"
+                    aria-label="打开搜索"
+                    onClick={() => setHeaderSearch(true)}
+                  >
+                    <Search size={16} />
+                  </button>
+                )}
+              </form>
+            )}
             <span>
               <i />
               <span
                 className="header-location-name"
-                title={[content.location.name, content.location.region]
-                  .filter(Boolean)
-                  .join(", ")}
+                title={editing ? [content.location.name, content.location.region].filter(Boolean).join(", ") : headerLocation}
               >
-                {[content.location.name, content.location.region]
-                  .filter(Boolean)
-                  .join(", ")
-                  .toUpperCase()}
+                {headerLocation.toUpperCase()}
               </span>
               <EditButton
                 label="编辑顶部地点"
@@ -191,7 +283,7 @@ export default function App() {
               />
             </span>
             <button className="button dark" onClick={() => open("contact")}>
-              聊聊
+              {content.labels.nav.chat}
               <ArrowUpRight size={16} />
             </button>
           </div>
@@ -230,9 +322,10 @@ export default function App() {
           ) : (
             <Suspense fallback={null}>
               <ContentPage
-                key={route.page}
+                key={`${route.page}:${route.q || ""}`}
                 panel={route.page}
                 id={route.id}
+                query={route.q}
                 onSelect={(id) => route.navigate(route.page, id)}
                 onEdit={() => setEditor(route.page as Section)}
               />
@@ -241,17 +334,16 @@ export default function App() {
         </main>
         <footer className="site-footer">
           <span>
-            © {zonedDay(now, content.location.timeZone).slice(0, 4)}{" "}
+            © {zonedDay(now, editing ? content.location.timeZone : viewerTz).slice(0, 4)}{" "}
             {content.profile.name}
           </span>
           {route.page !== "home" && <SectionPlayer />}
           <div>
-            <button onClick={() => open("sources")}>素材说明</button>
             <button onClick={() => setLogin(true)}>
-              {auth?.authenticated ? "管理员" : "管理"}
+              {auth?.authenticated
+                ? content.labels.footer.administrator
+                : content.labels.footer.admin}
             </button>
-            <Editable field="motto" as="span" className="footer-motto" />
-            <span className="footer-star">✳</span>
           </div>
         </footer>
       </div>
@@ -273,14 +365,18 @@ export default function App() {
           />
         </Suspense>
       )}{" "}
-      {editor && (
-        <Suspense fallback={<ModalFallback onClose={() => setEditor(null)} />}>
-          <Editor
-            key={editor}
-            section={editor}
-            onClose={() => setEditor(null)}
-          />
-        </Suspense>
+      {editor === "articles" ? (
+        <ArticleEditorPage onClose={() => setEditor(null)} />
+      ) : (
+        editor && (
+          <Suspense fallback={<ModalFallback onClose={() => setEditor(null)} />}>
+            <Editor
+              key={editor}
+              section={editor}
+              onClose={() => setEditor(null)}
+            />
+          </Suspense>
+        )
       )}{" "}
       {inbox && auth?.authenticated && (
         <Suspense fallback={<ModalFallback onClose={() => setInbox(false)} />}>
@@ -308,6 +404,9 @@ export default function App() {
               history.replaceState(null, "", "/");
           }}
         />
+      )}
+      {passwordOpen && (
+        <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />
       )}
       {toast && (
         <div className="toast" role="status">

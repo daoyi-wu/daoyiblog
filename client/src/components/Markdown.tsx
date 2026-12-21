@@ -1,0 +1,449 @@
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+  type TextareaHTMLAttributes,
+} from "react";
+import {
+  Bold,
+  Code2,
+  Heading2,
+  Image as ImageIcon,
+  Italic,
+  Link2,
+  List,
+  Quote,
+} from "lucide-react";
+import { request } from "../api";
+import { useSite } from "../store";
+import { mediaUrl } from "../../../shared/model";
+interface ArticleMetrics {
+  likes: Record<string, number>;
+  comments: Record<string, number>;
+  views: Record<string, number>;
+  visitor: string;
+}
+
+export function useArticleMetrics() {
+  const [metrics, setMetrics] = useState<ArticleMetrics | null>(null);
+  const load = () =>
+    request<ArticleMetrics>("/api/articles/metrics")
+      .then(setMetrics)
+      .catch(() => {});
+  useEffect(() => {
+    void load();
+  }, []);
+  return { metrics, refresh: load };
+}
+
+export function recordArticleView(articleId: string) {
+  void request(`/api/articles/${articleId}/views`, { method: "POST" })
+    .then(() => {})
+    .catch(() => {});
+}
+
+function escapeHtml(value: string) {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function imageMeta(title: string | undefined) {
+  const meta: Record<string, string> = {};
+  for (const part of String(title ?? "").split(/\s+/)) {
+    const [key, value] = part.split("=");
+    if (key && value) meta[key] = value;
+  }
+  return meta;
+}
+
+function inlineMarkdown(value: string) {
+  return escapeHtml(value)
+    .replace(
+      /!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;([^&]*)&quot;)?\)/g,
+      (_match, alt: string, src: string, title?: string) => {
+        const meta = imageMeta(title);
+        const attrs = [
+          `src="${src}"`,
+          `alt="${alt}"`,
+          meta.w ? `width="${meta.w}"` : "",
+          meta.h ? `height="${meta.h}"` : "",
+          meta.align ? `data-align="${meta.align}"` : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        return `<img ${attrs} />`;
+      },
+    )
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>");
+}
+
+export interface MarkdownHeading {
+  id: string;
+  level: number;
+  text: string;
+}
+
+export function parseMarkdown(source: string): { html: string; headings: MarkdownHeading[] } {
+  const lines = source.replace(/\r\n/g, "\n").split("\n");
+  const headings: MarkdownHeading[] = [];
+  const usage = new Map<string, number>();
+  const output: string[] = [];
+  let paragraph: string[] = [];
+  let list = false;
+  let code = false;
+  let quote = false;
+  const flushParagraph = () => {
+    if (paragraph.length) {
+      output.push(`<p>${inlineMarkdown(paragraph.join(" "))}</p>`);
+      paragraph = [];
+    }
+  };
+  const closeList = () => {
+    if (list) {
+      output.push("</ul>");
+      list = false;
+    }
+  };
+  const closeQuote = () => {
+    if (quote) {
+      output.push("</blockquote>");
+      quote = false;
+    }
+  };
+  for (const line of lines) {
+    if (/^```/.test(line.trim())) {
+      flushParagraph();
+      closeList();
+      closeQuote();
+      output.push(code ? "</code></pre>" : "<pre><code>");
+      code = !code;
+      continue;
+    }
+    if (code) {
+      output.push(escapeHtml(line));
+      continue;
+    }
+    const heading = /^(#{1,6})\s+(.+)$/.exec(line);
+    if (heading) {
+      flushParagraph();
+      closeList();
+      closeQuote();
+      const text = heading[2].trim();
+      const base = text.replace(/[^\w\u4e00-\u9fa5-]/g, "-").toLowerCase() || "section";
+      const count = usage.get(base) || 0;
+      usage.set(base, count + 1);
+      const id = count ? `${base}-${count + 1}` : base;
+      headings.push({ id, level: heading[1].length, text });
+      output.push(`<h${heading[1].length} id="${id}">${inlineMarkdown(text)}</h${heading[1].length}>`);
+      continue;
+    }
+    if (/^\s*([-*+]|\d+\.)\s+/.test(line)) {
+      flushParagraph();
+      closeQuote();
+      if (!list) {
+        output.push("<ul>");
+        list = true;
+      }
+      output.push(`<li>${inlineMarkdown(line.replace(/^\s*([-*+]|\d+\.)\s+/, ""))}</li>`);
+      continue;
+    }
+    if (/^>\s?/.test(line)) {
+      flushParagraph();
+      closeList();
+      if (!quote) {
+        output.push("<blockquote>");
+        quote = true;
+      }
+      output.push(inlineMarkdown(line.replace(/^>\s?/, "")));
+      continue;
+    }
+    if (!line.trim()) {
+      flushParagraph();
+      closeList();
+      closeQuote();
+      continue;
+    }
+    if (/^---+$/.test(line.trim())) {
+      flushParagraph();
+      closeList();
+      closeQuote();
+      output.push("<hr />");
+      continue;
+    }
+    paragraph.push(line.trim());
+  }
+  flushParagraph();
+  closeList();
+  closeQuote();
+  if (code) output.push("</code></pre>");
+  return { html: output.join("\n"), headings };
+}
+
+export function MarkdownView({ source }: { source: string }) {
+  const { html } = useMemo(() => parseMarkdown(source), [source]);
+  return <div className="prose" dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+function wrapSelection(
+  input: HTMLTextAreaElement,
+  value: string,
+  before: string,
+  after: string,
+  placeholder: string,
+) {
+  const start = input.selectionStart;
+  const end = input.selectionEnd;
+  const selected = value.slice(start, end) || placeholder;
+  const next = `${value.slice(0, start)}${before}${selected}${after}${value.slice(end)}`;
+  return {
+    value: next,
+    selectionStart: start + before.length,
+    selectionEnd: start + before.length + selected.length,
+  };
+}
+
+function prefixLines(
+  input: HTMLTextAreaElement,
+  value: string,
+  prefix: string,
+  placeholder: string,
+) {
+  const start = input.selectionStart;
+  const end = input.selectionEnd;
+  const selected = value.slice(start, end) || placeholder;
+  const next = selected
+    .split("\n")
+    .map((line) => `${prefix}${line}`)
+    .join("\n");
+  const withBreak = start > 0 && value[start - 1] !== "\n" ? `\n${next}` : next;
+  return {
+    value: `${value.slice(0, start)}${withBreak}${value.slice(end)}`,
+    selectionStart: start + withBreak.length,
+    selectionEnd: start + withBreak.length,
+  };
+}
+
+function MarkdownToolbar({
+  textarea,
+  value,
+  onChange,
+}: {
+  textarea: RefObject<HTMLTextAreaElement | null>;
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const file = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const apply = (next: { value: string; selectionStart: number; selectionEnd: number }) => {
+    onChange(next.value);
+    requestAnimationFrame(() => {
+      textarea.current?.focus();
+      textarea.current?.setSelectionRange(next.selectionStart, next.selectionEnd);
+    });
+  };
+  const insertImage = async (selected: File) => {
+    setBusy(true);
+    try {
+      const data = new FormData();
+      data.append("file", selected);
+      const media = await request<{ id: string }>("/api/media?kind=image", {
+        method: "POST",
+        body: data,
+      });
+      const input = textarea.current;
+      const start = input?.selectionStart ?? value.length;
+      const end = input?.selectionEnd ?? value.length;
+      const image = `![${selected.name}](${mediaUrl(media.id)})`;
+      apply({
+        value: `${value.slice(0, start)}${image}${value.slice(end)}`,
+        selectionStart: start + image.length,
+        selectionEnd: start + image.length,
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const button = (label: string, title: string, icon: React.ReactNode, run: () => void) => (
+    <button type="button" key={label} title={title} aria-label={title} onClick={run}>
+      {icon}
+    </button>
+  );
+  const run = (action: (input: HTMLTextAreaElement) => { value: string; selectionStart: number; selectionEnd: number }) => {
+    if (!textarea.current) return;
+    apply(action(textarea.current));
+  };
+  return (
+    <div className="markdown-toolbar">
+      {button("heading", "二级标题", <Heading2 size={14} />, () =>
+        run((input) => prefixLines(input, value, "## ", "标题")),
+      )}
+      {button("bold", "粗体", <Bold size={14} />, () =>
+        run((input) => wrapSelection(input, value, "**", "**", "粗体文字")),
+      )}
+      {button("italic", "斜体", <Italic size={14} />, () =>
+        run((input) => wrapSelection(input, value, "*", "*", "斜体文字")),
+      )}
+      {button("link", "链接", <Link2 size={14} />, () =>
+        run((input) => wrapSelection(input, value, "[", "](https://)", "链接文字")),
+      )}
+      {button("list", "列表", <List size={14} />, () =>
+        run((input) => prefixLines(input, value, "- ", "列表项")),
+      )}
+      {button("quote", "引用", <Quote size={14} />, () =>
+        run((input) => prefixLines(input, value, "> ", "引用内容")),
+      )}
+      {button("code", "代码块", <Code2 size={14} />, () =>
+        run((input) => wrapSelection(input, value, "\n```\n", "\n```\n", "代码")),
+      )}
+      {button("image", "插入图片", <ImageIcon size={14} />, () => file.current?.click())}
+      <input
+        ref={file}
+        type="file"
+        accept="image/*"
+        hidden
+        disabled={busy}
+        onChange={(event) => {
+          const selected = event.target.files?.[0];
+          if (selected) void insertImage(selected);
+          event.target.value = "";
+        }}
+      />
+      {busy && <small>上传中…</small>}
+    </div>
+  );
+}
+
+export function MarkdownEditor({
+  value,
+  onChange,
+  rows = 16,
+  placeholder,
+}: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "value" | "onChange"> & {
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  const { html } = useMemo(() => parseMarkdown(value), [value]);
+  return (
+    <div className="markdown-editor">
+      <MarkdownToolbar textarea={textarea} value={value} onChange={onChange} />
+      <div className="markdown-editor-panels">
+        <textarea
+          {...({ rows } as TextareaHTMLAttributes<HTMLTextAreaElement>)}
+          ref={textarea}
+          className="markdown-source"
+          value={value}
+          placeholder={placeholder}
+          onChange={(event) => onChange(event.target.value)}
+        />
+        <div className="markdown-preview">
+          {value.trim() ? (
+            <div className="prose" dangerouslySetInnerHTML={{ __html: html }} />
+          ) : (
+            <p className="markdown-empty">左边写 Markdown，这里会实时显示渲染效果。</p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function ArticleToc({ headings }: { headings: MarkdownHeading[] }) {
+  const { content } = useSite();
+  const tocLabels = content?.labels.reading;
+  const [active, setActive] = useState(headings[0]?.id || "");
+  useEffect(() => {
+    if (!headings.length) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.find((entry) => entry.isIntersecting);
+        if (visible) setActive(visible.target.id);
+      },
+      { rootMargin: "-20% 0px -70% 0px" },
+    );
+    for (const heading of headings) {
+      const element = document.getElementById(heading.id);
+      if (element) observer.observe(element);
+    }
+    return () => observer.disconnect();
+  }, [headings]);
+  if (!headings.length) return null;
+  return (
+    <nav className="article-toc" aria-label="文章目录">
+      <div className="article-toc-head">
+        <strong>{tocLabels?.tocTitle || "目录"}</strong>
+        <small>{headings.length} {tocLabels?.tocCount || "节"}</small>
+      </div>
+      <div className="article-toc-list">
+        {headings.map((heading) => (
+          <a
+            key={heading.id}
+            href={`#${heading.id}`}
+            className={`${active === heading.id ? "active" : ""} level-${heading.level}`}
+            onClick={(event) => {
+              event.preventDefault();
+              document.getElementById(heading.id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+              setActive(heading.id);
+            }}
+          >
+            <i aria-hidden="true" />
+            <span>{heading.text}</span>
+          </a>
+        ))}
+      </div>
+    </nav>
+  );
+}
+
+export function MarkdownImageInsert({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const { content } = useSite();
+  const ref = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const upload = async (file: File) => {
+    setBusy(true);
+    try {
+      const data = new FormData();
+      data.append("file", file);
+      const media = await request<{ id: string }>("/api/media?kind=image", {
+        method: "POST",
+        body: data,
+      });
+      const image = `![${file.name}](${mediaUrl(media.id)})`;
+      onChange(`${value}${value && !value.endsWith("\n") ? "\n\n" : ""}${image}\n`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <label className="markdown-image-button">
+      {busy ? "上传中…" : "插入图片"}
+      <input
+        ref={ref}
+        type="file"
+        accept="image/*"
+        hidden
+        disabled={busy || !content}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) void upload(file);
+          event.target.value = "";
+        }}
+      />
+    </label>
+  );
+}
+

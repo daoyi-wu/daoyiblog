@@ -1,53 +1,72 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowUpRight, Search } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { useSite } from "../store";
 import { mediaUrl } from "../../../shared/model";
 import { Dialog, SafeImage, Empty, Cat, EditButton } from "./Common";
 import type { Panel } from "./HomeCards";
-import { sectionNames, type Section } from "../navigation";
+import { sectionKeys, type Section } from "../navigation";
 import { Album } from "./Album";
 import { ContactDialog } from "./Contact";
 import { Friends } from "./Friends";
 import { ArticleTime } from "./ArticleTime";
 import { articleExcerpt } from "../../../shared/articles";
+import { ArticleExtras } from "./ArticleExtras";
+import {
+  ArticleToc,
+  MarkdownView,
+  parseMarkdown,
+  recordArticleView,
+  useArticleMetrics,
+} from "./Markdown";
 
-const sectionInfo = {
-  projects: {
-    title: "作品与实验",
-    eyebrow: "SELECTED WORK",
-    description: "把好奇心，变成可以触碰的作品。",
-    unit: "个项目",
-    number: "01",
-  },
-  articles: {
-    title: "最近写下的",
-    eyebrow: "NOTES & THOUGHTS",
-    description: "关于创造，也关于正在发生的日常。",
-    unit: "篇文字",
-    number: "02",
-  },
-  photos: {
-    title: "日常切片",
-    eyebrow: "LITTLE MOMENTS",
-    description: "走走，停停。留住一些喜欢的片刻。",
-    unit: "张照片",
-    number: "03",
-  },
-  collections: {
-    title: "收集一点喜欢",
-    eyebrow: "A CABINET OF CURIOSITIES",
-    description: "图片、网站，以及一闪而过的灵感。",
-    unit: "份收藏",
-    number: "04",
-  },
-  friends: {
-    title: "去朋友家坐坐",
-    eyebrow: "FRIENDS & NEIGHBORS",
-    description: "顺着链接，遇见一些有趣的人和他们的小小世界。",
-    unit: "位朋友",
-    number: "05",
-  },
+const sectionNumbers = {
+  projects: "01",
+  articles: "02",
+  photos: "03",
+  collections: "04",
+  friends: "05",
 };
+
+function sectionInfoFor(content: NonNullable<ReturnType<typeof useSite>["content"]>) {
+  const labels = content.labels.sections;
+  return {
+    projects: {
+      title: labels.projectsTitle,
+      eyebrow: labels.projectsEyebrow,
+      description: labels.projectsDescription,
+      unit: labels.projectsUnit,
+      number: sectionNumbers.projects,
+    },
+    articles: {
+      title: labels.articlesTitle,
+      eyebrow: labels.articlesEyebrow,
+      description: labels.articlesDescription,
+      unit: labels.articlesUnit,
+      number: sectionNumbers.articles,
+    },
+    photos: {
+      title: labels.photosTitle,
+      eyebrow: labels.photosEyebrow,
+      description: labels.photosDescription,
+      unit: labels.photosUnit,
+      number: sectionNumbers.photos,
+    },
+    collections: {
+      title: labels.collectionsTitle,
+      eyebrow: labels.collectionsEyebrow,
+      description: labels.collectionsDescription,
+      unit: labels.collectionsUnit,
+      number: sectionNumbers.collections,
+    },
+    friends: {
+      title: labels.friendsTitle,
+      eyebrow: labels.friendsEyebrow,
+      description: labels.friendsDescription,
+      unit: labels.friendsUnit,
+      number: sectionNumbers.friends,
+    },
+  };
+}
 
 function AboutText({
   field,
@@ -107,16 +126,18 @@ function AboutText({
 export function ContentPage({
   panel,
   id,
+  query,
   onSelect,
   onEdit,
 }: {
   panel: Section;
   id?: string;
+  query?: string;
   onSelect: (id: string) => void;
   onEdit: () => void;
 }) {
   const { content } = useSite();
-  const info = sectionInfo[panel];
+  const info = sectionInfoFor(content!)[panel];
   const isDetail =
     panel !== "friends" &&
     !!id &&
@@ -145,7 +166,7 @@ export function ContentPage({
             </span>
             <EditButton
               onClick={onEdit}
-              label={`编辑${panel === "articles" ? "文章" : sectionNames[panel]}`}
+              label={`编辑${panel === "articles" ? "文章" : content!.labels.nav[panel]}`}
             />
           </div>
         </header>
@@ -154,6 +175,7 @@ export function ContentPage({
         <ContentBody
           panel={panel}
           id={id}
+          query={query}
           onSelect={onSelect}
           onEdit={onEdit}
         />
@@ -175,6 +197,7 @@ export function ContentDialog({
 }) {
   const { content } = useSite();
   if (panel === "contact") return <ContactDialog onClose={onClose} />;
+  const sectionInfo = sectionInfoFor(content!);
   const info =
     panel in sectionInfo
       ? sectionInfo[panel as Section]
@@ -184,11 +207,7 @@ export function ContentDialog({
             eyebrow: "DESIGN · CODE · EVERYDAY",
           },
           contact: { title: "从一句你好开始。", eyebrow: "SAY HELLO" },
-          sources: {
-            title: "素材来源",
-            eyebrow: "CREDITS & SOURCES",
-          },
-        }[panel as "about" | "contact" | "sources"];
+        }[panel as "about" | "contact"];
   return (
     <Dialog
       title={info.title}
@@ -204,26 +223,82 @@ export function ContentDialog({
 function ContentBody({
   panel,
   id,
+  query: articleQuery,
   onSelect,
   onEdit,
 }: {
   panel: Panel;
   id?: string;
+  query?: string;
   onSelect?: (id: string) => void;
   onEdit?: () => void;
 }) {
   const { content, editing } = useSite();
+  const { metrics } = useArticleMetrics();
   const [localSelected, setLocalSelected] = useState(id || ""),
     [filter, setFilter] = useState(
       ["图片", "网站", "灵感"].includes(id || "") ? id! : "全部",
     ),
-    [query, setQuery] = useState("");
+    [query, setQuery] = useState(articleQuery || ""),
+    [category, setCategory] = useState("全部"),
+    [tag, setTag] = useState("全部");
   const selected = onSelect ? id || "" : localSelected;
   const setSelected = onSelect || setLocalSelected;
   useEffect(() => {
     if (!id || ["图片", "网站", "灵感"].includes(id)) setFilter(id || "全部");
   }, [id]);
+  useEffect(() => {
+    if (panel === "articles") setQuery(articleQuery || "");
+  }, [panel, articleQuery]);
   const article = content!.articles.find((a) => a.id === selected);
+  useEffect(() => {
+    if (panel === "articles" && article?.id) recordArticleView(article.id);
+  }, [panel, article?.id]);
+  const articleMarkdown = useMemo(
+    () => parseMarkdown(article?.body || ""),
+    [article?.body],
+  );
+  const articleLabels = content!.labels.sections;
+  const readingLabels = content!.labels.reading;
+  const archiveLabels = content!.labels.archive;
+  const kindLabels: Record<string, string> = {
+    全部: readingLabels.collectionAll,
+    图片: readingLabels.collectionPhoto,
+    网站: readingLabels.collectionSite,
+    灵感: readingLabels.collectionIdea,
+  };
+  const articleTags = Array.from(
+    new Set(content!.articles.flatMap((a) => a.tags || [])),
+  );
+  const categoryCounts = Array.from(
+    content!.articles.reduce<Map<string, number>>((counts, article) => {
+      const category = article.category.trim();
+      if (category) counts.set(category, (counts.get(category) || 0) + 1);
+      return counts;
+    }, new Map<string, number>()),
+  ).sort((left, right) => right[1] - left[1]);
+  const recentArticles = [...content!.articles]
+    .sort((left, right) => right.date.localeCompare(left.date))
+    .slice(0, 5);
+  const articleWordCount = (article: { title: string; summary: string; body: string }) =>
+    `${article.title} ${article.summary} ${article.body}`.replace(/\s/g, "").length;
+  const visibleArticles = content!.articles.filter((a) => {
+    const text = `${a.title} ${a.category} ${(a.tags || []).join(" ")}`.toLowerCase();
+    return (
+      (!category || category === "全部" || a.category === category) &&
+      (!tag || tag === "全部" || (a.tags || []).includes(tag)) &&
+      (!query || text.includes(query.toLowerCase()))
+    );
+  });
+  const displayedArticles = [...visibleArticles].sort((left, right) =>
+    right.date.localeCompare(left.date),
+  );
+  const visibleProjects = content!.projects.filter((p) =>
+    `${p.title}`.toLowerCase().includes(query.toLowerCase()),
+  );
+  const visiblePhotos = content!.photos.filter((p) =>
+    `${p.title}`.toLowerCase().includes(query.toLowerCase()),
+  );
   const project = content!.projects.find((p) => p.id === selected);
   const collection = content!.collections.find((c) => c.id === selected);
   const DetailHeading = onSelect ? "h1" : "h3";
@@ -249,10 +324,12 @@ function ContentBody({
   );
   return (
     <>
+      {article && <ArticleToc headings={articleMarkdown.headings} />}
       {panel === "friends" && <Friends />}
       {panel === "photos" && (
         <Album
           id={selected}
+          photos={visiblePhotos}
           onSelect={setSelected}
           onEdit={onEdit}
           fullPage={Boolean(onSelect)}
@@ -263,7 +340,7 @@ function ContentBody({
           <article
             className={`reading-view article-reading${article.coverId ? "" : " text-only"}`}
           >
-            {detailToolbar("所有文字", () => setSelected(""))}
+            {detailToolbar(readingLabels.articleBack, () => setSelected(""))}
             {article.coverId && (
               <SafeImage
                 className="reading-cover"
@@ -281,14 +358,21 @@ function ContentBody({
             {article.summary.trim() && (
               <p className="reading-summary">{article.summary}</p>
             )}
-            <div className="prose">
-              {article.body
-                .split(/\n\s*\n/)
-                .filter((p) => p.trim())
-                .map((p, i) => (
-                  <p key={i}>{p}</p>
+            {(article.category || article.tags?.length > 0) && (
+              <div className="article-taxonomy">
+                {article.category && (
+                  <span className="article-category">
+                    {articleLabels.categoryLabel} · {article.category}
+                  </span>
+                )}
+                {(article.tags || []).map((item) => (
+                  <span className="article-tag" key={item}>
+                    #{item}
+                  </span>
                 ))}
-            </div>
+              </div>
+            )}
+            <MarkdownView source={article.body} />
             {article.url && (
               <a
                 className="button dark"
@@ -300,38 +384,166 @@ function ContentBody({
                 <ArrowUpRight size={16} />
               </a>
             )}
+            <ArticleExtras articleId={article.id} />
           </article>
         ) : (
-          <div className="article-list">
-            {content!.articles.map((a) => (
-              <button
-                className={`${a.coverId ? "" : "text-only"}${a.title.trim() ? "" : " untitled"}`}
-                key={a.id}
-                onClick={() => setSelected(a.id)}
-              >
-                {a.coverId && (
-                  <SafeImage src={mediaUrl(a.coverId, true)} alt="" />
+          <>
+            <div className="article-archive">
+              <aside className="article-side-column article-nav-column" aria-label="文章导航">
+                <section className="article-author-card">
+                  <div className="article-author-profile">
+                    <SafeImage
+                      src={content!.profile.avatarId ? mediaUrl(content!.profile.avatarId, true) : ""}
+                      alt={content!.profile.name}
+                    />
+                    <div>
+                      <strong>{content!.profile.name}</strong>
+                      <span>{content!.profile.headline}</span>
+                    </div>
+                  </div>
+                  <div className="article-nav-stats">
+                    <span><b>{content!.articles.length}</b><small>{archiveLabels.unitArticles}</small></span>
+                    <span><b>{categoryCounts.length}</b><small>{archiveLabels.unitCategories}</small></span>
+                    <span><b>{articleTags.length}</b><small>{archiveLabels.unitTags}</small></span>
+                    <span><b>{content!.articles.reduce((total, article) => total + articleWordCount(article), 0)}</b><small>{archiveLabels.unitWords}</small></span>
+                  </div>
+                  {content!.social.github && (
+                    <a
+                      className="article-author-link"
+                      href={content!.social.github}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      访问主页 <ArrowUpRight size={14} />
+                    </a>
+                  )}
+                </section>
+                <section className="article-side-card">
+                  <h2>{archiveLabels.recentArticles}</h2>
+                  {recentArticles.map((article) => (
+                    <button
+                      key={article.id}
+                      onClick={() => setSelected(article.id)}
+                      className="article-recent-item"
+                    >
+                      <span>{article.title.trim() || "未命名文字"}</span>
+                      <small>{article.date.slice(0, 10)}</small>
+                    </button>
+                  ))}
+                </section>
+              </aside>
+              <section className="article-card-column" aria-label="文章列表">
+                {displayedArticles.map((a) => (
+                  <button
+                    className="article-archive-card"
+                    key={a.id}
+                    onClick={() => setSelected(a.id)}
+                  >
+                    <div className="article-card-content">
+                      <h3>{a.title.trim() || "未命名文字"}</h3>
+                      <p>{articleExcerpt(a)}</p>
+                      <div className="article-card-meta">
+                        {a.category && (
+                          <span className="article-category">{a.category}</span>
+                        )}
+                        {(a.tags || []).map((item) => (
+                          <span className="article-tag" key={item}>
+                            #{item}
+                          </span>
+                        ))}
+                      </div>
+                      <div className="article-card-footer">
+                        <div className="article-card-stats">
+                          <span>阅读 {metrics?.views[a.id] || 0}</span>
+                          <span>点赞 {metrics?.likes[a.id] || 0}</span>
+                          <span>评论 {metrics?.comments[a.id] || 0}</span>
+                        </div>
+                        <div className="article-byline">
+                          <span>{content!.profile.name}</span>
+                          <span>{a.date.slice(0, 10).replaceAll("-", ".")}</span>
+                          <span>约 {articleWordCount(a)} 字</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="article-card-cover">
+                      {a.coverId ? (
+                        <SafeImage src={mediaUrl(a.coverId, true)} alt={a.title} />
+                      ) : (
+                        <span>NO COVER</span>
+                      )}
+                    </div>
+                  </button>
+                ))}
+                {!displayedArticles.length && (
+                  <Empty>{content!.labels.empty.articles}</Empty>
                 )}
-                <div>
-                  {a.title.trim() && <h3>{a.title}</h3>}
-                  {articleExcerpt(a) && <p>{articleExcerpt(a)}</p>}
-                  <ArticleTime
-                    date={a.date}
-                    timeZone={content!.location.timeZone}
-                  />
-                </div>
-                <ArrowUpRight size={20} />
-              </button>
-            ))}
-            {!content!.articles.length && (
-              <Empty>这里会慢慢长出新的文字。</Empty>
-            )}
-          </div>
+              </section>
+              <aside className="article-side-column article-insight-column" aria-label="文章信息">
+                <section className="article-side-card">
+                  <h2>{archiveLabels.categories}</h2>
+                  <button
+                    className={`article-category-item${category === "全部" ? " active" : ""}`}
+                    onClick={() => setCategory("全部")}
+                  >
+                    <span>全部</span>
+                    <small>{content!.articles.length}</small>
+                  </button>
+                  {categoryCounts.map(([item, count]) => (
+                    <button
+                      key={item}
+                      className={`article-category-item${category === item ? " active" : ""}`}
+                      onClick={() =>
+                        setCategory(category === item ? "全部" : item)
+                      }
+                    >
+                      <span>{item}</span>
+                      <small>{count}</small>
+                    </button>
+                  ))}
+                </section>
+                <section className="article-side-card">
+                  <h2>{archiveLabels.tags}</h2>
+                  <div className="article-tag-cloud">
+                    {articleTags.map((item) => (
+                      <button
+                        key={item}
+                        className={`article-tag-chip${tag === item ? " active" : ""}`}
+                        onClick={() => setTag(tag === item ? "全部" : item)}
+                      >
+                        #{item}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+                <section className="article-side-card">
+                  <h2>{archiveLabels.data}</h2>
+                  <div className="article-insight-stats">
+                    <span>
+                      <b>{content!.articles.length}</b>
+                      <small>{archiveLabels.unitArticles}</small>
+                    </span>
+                    <span>
+                      <b>{categoryCounts.length}</b>
+                      <small>{archiveLabels.unitCategories}</small>
+                    </span>
+                    <span>
+                      <b>{articleTags.length}</b>
+                      <small>{archiveLabels.unitTags}</small>
+                    </span>
+                    <span>
+                      <b>{content!.articles.reduce((total, article) => total + articleWordCount(article), 0)}</b>
+                      <small>{archiveLabels.unitWords}</small>
+                    </span>
+                  </div>
+                </section>
+              </aside>
+            </div>
+          </>
         ))}
       {panel === "projects" &&
         (project ? (
           <article className="reading-view">
-            {detailToolbar("所有项目", () => setSelected(""))}
+            {detailToolbar(readingLabels.projectBack, () => setSelected(""))}
             {project.coverId && (
               <SafeImage
                 className="reading-cover"
@@ -361,7 +573,7 @@ function ContentBody({
           </article>
         ) : (
           <div className="project-list">
-            {content!.projects.map((p, i) => (
+            {visibleProjects.map((p, i) => (
               <button key={p.id} onClick={() => setSelected(p.id)}>
                 <span className="project-index">
                   {String(i + 1).padStart(2, "0")}
@@ -379,16 +591,18 @@ function ContentBody({
                 <ArrowUpRight size={24} />
               </button>
             ))}
-            {!content!.projects.length && <Empty>新的作品正在路上。</Empty>}
+            {!visibleProjects.length && (
+              <Empty>{content!.labels.empty.projects}</Empty>
+            )}
           </div>
         ))}
       {panel === "collections" &&
         (collection ? (
           <article className="reading-view collection-detail">
-            {detailToolbar("返回收集", () =>
+            {detailToolbar(readingLabels.collectionBack, () =>
               setSelected(filter === "全部" ? "" : filter),
             )}
-            <span className="small-tag">{collection.kind}</span>
+            <span className="small-tag">{kindLabels[collection.kind] || collection.kind}</span>
             <DetailHeading>{collection.title}</DetailHeading>
             {collection.imageId && (
               <SafeImage
@@ -414,38 +628,13 @@ function ContentBody({
                 target="_blank"
                 rel="noreferrer"
               >
-                查看来源
+                {readingLabels.viewSource}
                 <ArrowUpRight size={16} />
               </a>
             )}
           </article>
         ) : (
           <>
-            <div className="collection-toolbar">
-              <div className="filter-tabs">
-                {["全部", "图片", "网站", "灵感"].map((k) => (
-                  <button
-                    key={k}
-                    aria-pressed={k === filter}
-                    onClick={() => {
-                      setFilter(k);
-                      onSelect?.(k === "全部" ? "" : k);
-                    }}
-                  >
-                    {k}
-                  </button>
-                ))}
-              </div>
-              <label className="search-field">
-                <Search size={16} />
-                <input
-                  placeholder="找一点灵感…"
-                  aria-label="搜索收集"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </label>
-            </div>
             <div className="collection-list">
               {content!.collections
                 .filter(
@@ -502,7 +691,7 @@ function ContentBody({
                 `${c.title} ${c.description}`
                   .toLowerCase()
                   .includes(query.toLowerCase()),
-            ) && <Empty>这个角落还没有收集到灵感。</Empty>}
+            ) && <Empty>{content!.labels.empty.collections}</Empty>}
           </>
         ))}
       {panel === "about" && (
@@ -536,45 +725,8 @@ function ContentBody({
           />
         </div>
       )}
-      {panel === "sources" && (
-        <div className="sources-content">
-          <p>页面内容由站主管理；素材来源列于下方。</p>
-          <h3>照片</h3>
-          {content!.photos.map((p) => (
-            <p key={p.id}>
-              <strong>{p.title}</strong>
-              <br />
-              {p.source || "站主上传"}
-            </p>
-          ))}
-          <h3>收集</h3>
-          {content!.collections.map((c) => (
-            <p key={c.id}>
-              <strong>{c.title}</strong>
-              <br />
-              {c.source || "站主收集"}
-            </p>
-          ))}
-          <h3>音乐</h3>
-          {content!.tracks.map((t) => (
-            <p key={t.id}>
-              <strong>{t.title}</strong>
-              <br />
-              {t.source || t.artist}
-            </p>
-          ))}
-          <h3>天气与标识</h3>
-          <p>
-            天气：
-            <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
-              Open-Meteo
-            </a>
-            （CC BY 4.0）；城市搜索数据来自 GeoNames。时间使用站主设置的{" "}
-            {content!.location.timeZone}
-            时区。像素猫为本项目原创品牌标识。
-          </p>
-        </div>
-      )}
     </>
   );
 }
+
+

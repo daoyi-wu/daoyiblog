@@ -17,7 +17,7 @@ export function articleExcerpt(article: Pick<Article, "summary" | "body">) {
     /\s+/g,
     " ",
   );
-  return text.length > 300 ? `${text.slice(0, 300)}…` : text;
+  return text.length > 200 ? `${text.slice(0, 200)}…` : text;
 }
 
 export function articleDateParts(value: string, timeZone: string) {

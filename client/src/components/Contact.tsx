@@ -50,6 +50,7 @@ export function ContactDialog({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState("");
   const success = useRef<HTMLDivElement>(null);
   const social = content!.social;
+  const labels = content!.labels.contact;
   useEffect(() => {
     try {
       if (sent || !(draft.name || draft.email || draft.body))
@@ -100,7 +101,7 @@ export function ContactDialog({ onClose }: { onClose: () => void }) {
   };
   return (
     <Dialog
-      title={sent ? "留言已收到。" : "留一句话吧。"}
+      title={sent ? labels.successTitle : labels.title}
       eyebrow="SAY HELLO"
       className="contact-dialog"
       onClose={() => {
@@ -112,28 +113,28 @@ export function ContactDialog({ onClose }: { onClose: () => void }) {
           <span className="contact-success-icon">
             <Check size={26} />
           </span>
-          <h3>谢谢你，来这里打个招呼。</h3>
+          <h3>{labels.thanks}</h3>
           <p>
-            留言已送达我的私人留言箱。
+            {labels.delivered}
             <br />
-            有留下邮箱的话，我们也可以继续聊聊。
+            {labels.replyHint}
           </p>
           <button className="button dark" onClick={onClose}>
-            回到页面
+            {labels.back}
             <ArrowUpRight size={16} />
           </button>
         </div>
       ) : (
         <form className="contact-form" onSubmit={submit}>
           <p className="contact-intro">
-            关于作品、合作，或只是分享一个有趣的想法。
+            {labels.intro}
           </p>
           <div className="contact-fields-row">
             <label>
-              怎么称呼你
+              {labels.nameLabel}
               <input
                 aria-label="你的称呼"
-                placeholder="你的名字或昵称"
+                placeholder={labels.namePlaceholder}
                 autoComplete="nickname"
                 required
                 maxLength={60}
@@ -143,11 +144,11 @@ export function ContactDialog({ onClose }: { onClose: () => void }) {
               />
             </label>
             <label>
-              邮箱 <span className="optional">选填</span>
+              {labels.emailLabel} <span className="optional">{labels.optional}</span>
               <input
                 aria-label="回复邮箱"
                 type="email"
-                placeholder="方便我回复你"
+                placeholder={labels.emailPlaceholder}
                 autoComplete="email"
                 maxLength={254}
                 value={draft.email}
@@ -157,10 +158,10 @@ export function ContactDialog({ onClose }: { onClose: () => void }) {
             </label>
           </div>
           <label className="contact-message-label">
-            想说的话
+            {labels.messageLabel}
             <textarea
               aria-label="留言内容"
-              placeholder="最近在做什么？有什么想一起聊聊的？"
+              placeholder={labels.messagePlaceholder}
               required
               maxLength={2000}
               rows={6}
@@ -172,12 +173,12 @@ export function ContactDialog({ onClose }: { onClose: () => void }) {
           <div className="contact-field-meta">
             <span>
               <LockKeyhole size={12} />
-              留言仅我可见，邮箱用于回复。
+              {labels.privacy}
             </span>
             <span>{draft.body.length} / 2000</span>
           </div>
           <label className="contact-honeypot" aria-hidden="true">
-            网站
+            {labels.website}
             <input
               tabIndex={-1}
               autoComplete="off"
@@ -191,39 +192,21 @@ export function ContactDialog({ onClose }: { onClose: () => void }) {
             </p>
           )}
           <button className="button lime contact-submit" disabled={pending}>
-            {pending ? "正在发送…" : "发送留言"}
+            {pending ? labels.sending : labels.submit}
             <ArrowUpRight size={17} />
           </button>
         </form>
       )}
-      {(social.github ||
-        social.xiaohongshu ||
-        social.bilibili ||
-        social.email) && (
+      {(social.wechat || social.xiaohongshu) && (
         <div className="contact-socials">
-          <span>也可以在这里找到我</span>
+          <span>{labels.socials}</span>
           <div>
-            {social.github && (
-              <a href={social.github} target="_blank" rel="noreferrer">
-                GitHub
-                <ArrowUpRight size={13} />
-              </a>
+            {social.wechat && (
+              <span className="contact-wechat">微信 {social.wechat}</span>
             )}
             {social.xiaohongshu && (
               <a href={social.xiaohongshu} target="_blank" rel="noreferrer">
                 小红书
-                <ArrowUpRight size={13} />
-              </a>
-            )}
-            {social.bilibili && (
-              <a href={social.bilibili} target="_blank" rel="noreferrer">
-                Bilibili
-                <ArrowUpRight size={13} />
-              </a>
-            )}
-            {social.email && (
-              <a href={`mailto:${social.email}`}>
-                Email
                 <ArrowUpRight size={13} />
               </a>
             )}

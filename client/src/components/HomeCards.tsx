@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
 import {
+  timeZoneCity,
+  useViewerGeo,
+  useViewerTimeZone,
+} from "../visitorLocation";
+import {
   ArrowUpRight,
   ChevronLeft,
   ChevronRight,
@@ -40,8 +45,7 @@ export type Panel =
   | "collections"
   | "friends"
   | "about"
-  | "contact"
-  | "sources";
+  | "contact";
 export interface CardActions {
   open: (panel: Panel, id?: string) => void;
   edit: (section: EditorSection) => void;
@@ -49,6 +53,7 @@ export interface CardActions {
 export function Hero({ open, edit }: CardActions) {
   const { editing, content } = useSite();
   const avatarId = content?.profile.avatarId;
+  const labels = content!.labels;
   return (
     <section className={`card hero-card ${avatarId ? "has-avatar" : ""}`}>
       <div className="hero-top">
@@ -61,7 +66,7 @@ export function Hero({ open, edit }: CardActions) {
         <Editable field="description" />
       </div>
       <button className="button dark hero-button" onClick={() => open("about")}>
-        认识我
+        {labels.home.knowMe}
         <ArrowUpRight size={16} />
       </button>
       <div className={`hero-celestial ${avatarId ? "has-avatar" : ""}`}>
@@ -84,19 +89,19 @@ export function Hero({ open, edit }: CardActions) {
       </div>
       <span className="hero-side-note" aria-hidden="true">
         {avatarId ? (
-          "A Brighter Daily Life"
+          labels.home.sideNote
         ) : (
           <>
-            A<br />
-            Brighter
-            <br />
-            Daily
-            <br />
-            Life
+            {labels.home.sideNote.split(/\s+/).map((word, index) => (
+              <span key={`${word}-${index}`}>
+                {word}
+                {index < labels.home.sideNote.split(/\s+/).length - 1 && <br />}
+              </span>
+            ))}
           </>
         )}
       </span>
-      <span className="hero-bottom-note">A PERSONAL SPACE / 2026</span>
+      <span className="hero-bottom-note">{labels.home.bottomNote}</span>
       {editing && <span className="editing-hint">点击文字直接编辑</span>}
     </section>
   );
@@ -126,7 +131,6 @@ export function PhotoCard({ open, edit }: CardActions) {
           alt={photo?.title || "日常照片"}
         />
       </button>
-      <span className="photo-label">日常切片</span>
       <div className="photo-edit">
         <EditButton onClick={() => edit("photos")} label="编辑相册" />
       </div>
@@ -160,10 +164,22 @@ export function ClockCard({
   now: Date;
   edit: CardActions["edit"];
 }) {
-  const { content, home } = useSite();
-  const { name, latitude, longitude, timeZone } = content!.location;
-  const key = weatherLocationKey(content!.location);
-  const preview = key !== weatherLocationKey(home!.content.location);
+  const { content, home, editing } = useSite();
+  const site = content!.location;
+  const viewerTz = useViewerTimeZone(site.timeZone);
+  const geo = useViewerGeo();
+  // 访客：时区取自设备；定位授权则取访客当地天气，否则回退默认地点天气。
+  // 管理员编辑地点时仍预览配置里的地点。
+  const useVisitor = !editing;
+  const timeZone = useVisitor ? viewerTz : site.timeZone;
+  const name = useVisitor ? timeZoneCity(viewerTz, site.name) : site.name;
+  const latitude = useVisitor && geo ? geo.latitude : site.latitude;
+  const longitude = useVisitor && geo ? geo.longitude : site.longitude;
+  const visitorWeather = useVisitor && !!geo;
+  const key = visitorWeather
+    ? `visitor:${latitude},${longitude},${timeZone}`
+    : weatherLocationKey(site);
+  const preview = !useVisitor && key !== weatherLocationKey(home!.content.location);
   const [weatherResult, setWeather] = useState<{
     key: string;
     value: Weather;
@@ -171,29 +187,34 @@ export function ClockCard({
   const weather = weatherResult?.key === key ? weatherResult.value : null;
   useEffect(() => {
     let active = true;
-    const load = () =>
-      request<Weather>(
-        preview ? "/api/weather/preview" : "/api/weather",
-        preview
-          ? {
-              method: "POST",
-              body: JSON.stringify({ latitude, longitude, timeZone }),
-            }
-          : {},
-      )
+    let load: () => Promise<Weather>;
+    if (preview)
+      load = () =>
+        request<Weather>("/api/weather/preview", {
+          method: "POST",
+          body: JSON.stringify({ latitude, longitude, timeZone }),
+        });
+    else if (visitorWeather)
+      load = () =>
+        request<Weather>(
+          `/api/weather/at?latitude=${latitude}&longitude=${longitude}&timeZone=${encodeURIComponent(timeZone)}`,
+        );
+    else load = () => request<Weather>("/api/weather");
+    const run = () =>
+      load()
         .then((w) => {
           if (active) setWeather({ key, value: w });
         })
         .catch(() => {
           if (active) setWeather({ key, value: { available: false } });
         });
-    void load();
-    const timer = setInterval(() => void load(), 15 * 60000);
+    void run();
+    const timer = setInterval(() => void run(), 15 * 60000);
     return () => {
       active = false;
       clearInterval(timer);
     };
-  }, [key, preview]);
+  }, [key, preview, visitorWeather, latitude, longitude, timeZone]);
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone,
     hour: "2-digit",
@@ -281,20 +302,23 @@ export function ClockCard({
 export function ProjectCard({ open, edit }: CardActions) {
   const { content } = useSite();
   const project = content?.projects[0];
+  const labels = content!.labels;
   return (
     <section className="card project-card">
       <div className="section-top">
-        <span className="eyebrow">01 / SELECTED PROJECT</span>
+        <span className="eyebrow">{labels.home.selectedProject}</span>
         <div>
           <EditButton onClick={() => edit("projects")} label="编辑项目" />
-          <ArrowLink onClick={() => open("projects")}>查看项目</ArrowLink>
+          <ArrowLink onClick={() => open("projects")}>
+            {labels.home.viewProjects}
+          </ArrowLink>
         </div>
       </div>
       {project ? (
         <>
           <div className="project-title">
             <h2>{project.title}</h2>
-            <span>持续更新</span>
+            <span>{labels.home.ongoing}</span>
           </div>
           <p className="project-summary">{project.summary}</p>
           <button
@@ -374,20 +398,21 @@ export function ProjectCard({ open, edit }: CardActions) {
           </button>
         </>
       ) : (
-        <Empty>新的作品，正在慢慢生长。</Empty>
+        <Empty>{labels.empty.projects}</Empty>
       )}
     </section>
   );
 }
 export function ArticleCard({ open, edit }: CardActions) {
   const { content } = useSite();
+  const labels = content!.labels;
   return (
     <section className="card article-card">
       <div className="section-top">
-        <h2>最近写下的</h2>
+        <h2>{labels.home.recentArticles}</h2>
         <div>
           <EditButton onClick={() => edit("articles")} label="编辑文章" />
-          <ArrowLink onClick={() => open("articles")}>全部</ArrowLink>
+          <ArrowLink onClick={() => open("articles")}>{labels.home.all}</ArrowLink>
         </div>
       </div>
       <div className="home-articles">
@@ -407,7 +432,7 @@ export function ArticleCard({ open, edit }: CardActions) {
           </button>
         ))}
         {!content?.articles.length && (
-          <Empty>留一点文字，记录那些正在发生的事。</Empty>
+          <Empty>{labels.empty.articles}</Empty>
         )}
       </div>
     </section>
@@ -428,8 +453,10 @@ const monthNames = [
   "十二月",
 ];
 export function CalendarCard({ now }: { now: Date }) {
-  const { content } = useSite();
-  const timeZone = content!.location.timeZone;
+  const { content, editing } = useSite();
+  const siteTz = content!.location.timeZone;
+  const viewerTz = useViewerTimeZone(siteTz);
+  const timeZone = editing ? siteTz : viewerTz;
   const [year, month, today] = zonedDay(now, timeZone).split("-").map(Number);
   const [offset, setOffset] = useState(0);
   useEffect(() => setOffset(0), [timeZone]);
@@ -495,18 +522,19 @@ export function CheckinCard() {
   const timeZoneChanged =
     home?.content.location.timeZone !== content?.location.timeZone;
   const [pending, setPending] = useState(false);
+  const labels = content!.labels;
   return (
     <section className="card checkin-card">
       <span className="eyebrow">DAILY CHECK-IN</span>
       <div className="checkin-main">
         <div>
-          <h2>来过，留个脚印。</h2>
+          <h2>{labels.home.checkinTitle}</h2>
           <div className="checkin-greeting">
             <Cat />
             <span>
               {stats?.checkedIn
-                ? `今天已签到，累计留下 ${stats.checkins} 次足迹。`
-                : "很高兴，今天也在这里遇见你。"}
+                ? labels.home.checkedIn.replace("{count}", String(stats.checkins))
+                : labels.home.welcome}
             </span>
           </div>
         </div>
@@ -537,15 +565,15 @@ export function CheckinCard() {
       <div className="stats-row">
         <div>
           <strong>{stats ? compact(stats.todayVisitors) : "—"}</strong>
-          <span>今日访客</span>
+          <span>{labels.home.todayVisitors}</span>
         </div>
         <div>
           <strong>{stats ? compact(stats.totalViews) : "—"}</strong>
-          <span>累计访问</span>
+          <span>{labels.home.totalViews}</span>
         </div>
         <div>
           <strong>{stats ? stats.daysOnline : "—"}</strong>
-          <span>运行天数</span>
+          <span>{labels.home.daysOnline}</span>
         </div>
       </div>
     </section>
@@ -554,10 +582,11 @@ export function CheckinCard() {
 export function CollectionCard({ open, edit }: CardActions) {
   const { content } = useSite();
   const items = content?.collections.slice(0, 2) || [];
+  const labels = content!.labels;
   return (
     <section className="card collection-card">
       <div className="section-top">
-        <h2>最近收集</h2>
+        <h2>{labels.home.recentCollections}</h2>
         <div>
           <EditButton onClick={() => edit("collections")} label="编辑收集" />
           <ArrowLink onClick={() => open("collections")} />
@@ -573,9 +602,9 @@ export function CollectionCard({ open, edit }: CardActions) {
             <SafeImage src={mediaUrl(c.imageId, true)} alt={c.title} />
           </button>
         ))}
-        {!items.length && <Empty>留一份喜欢的灵感。</Empty>}
+        {!items.length && <Empty>{labels.empty.collectionsHome}</Empty>}
       </div>
-      <strong className="collection-caption">一些值得留下的灵感。</strong>
+      <strong className="collection-caption">{labels.home.collectionCaption}</strong>
       <div className="collection-filter">
         <i />
         {["图片", "网站", "灵感"].map((k) => (

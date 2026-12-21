@@ -3,19 +3,22 @@ import rateLimit from "express-rate-limit";
 import multer from "multer";
 import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { unlink } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import type { SiteAuth } from "./auth.js";
 import {
   contentSchema,
+  articleCommentSchema,
   referencedMedia,
   zonedDay,
   weatherLocationSchema,
   type WeatherLocation,
   type LocationResult,
   type Stats,
+  type ArticleLikeState,
+  type ArticleCommentsResponse,
   type Weather,
 } from "../shared/model.js";
 import {
@@ -191,6 +194,206 @@ export function createApp(db: DatabaseSync, o: AppOptions) {
     legacyHeaders: false,
     message: { error: "操作有点频繁，请稍后重试。" },
   });
+  const articleLikes = (visitor: string, articleId: string): ArticleLikeState => ({
+    count: Number(
+      db
+        .prepare("SELECT COUNT(*) n FROM article_likes WHERE article_id=?")
+        .get(articleId)!.n,
+    ),
+    liked: !!db
+      .prepare("SELECT 1 FROM article_likes WHERE article_id=? AND visitor_id=?")
+      .get(articleId, visitor),
+  });
+  app.get("/api/articles/metrics", (req, res) => {
+    const visitor = getVisitor(req, res);
+    const likes = db
+      .prepare("SELECT article_id, COUNT(*) count FROM article_likes GROUP BY article_id")
+      .all();
+    const comments = db
+      .prepare("SELECT article_id, COUNT(*) count FROM article_comments WHERE approved=1 GROUP BY article_id")
+      .all();
+    const views = db
+      .prepare("SELECT article_id, COUNT(*) count FROM article_views GROUP BY article_id")
+      .all();
+    const toMap = (rows: Record<string, unknown>[]) =>
+      Object.fromEntries(rows.map((row) => [String(row.article_id), Number(row.count)]));
+    res.json({
+      likes: toMap(likes),
+      comments: toMap(comments),
+      views: toMap(views),
+      visitor,
+    });
+  });
+  app.post("/api/articles/:id/views", (req, res) => {
+    const visitor = getVisitor(req, res);
+    db.prepare(
+      "INSERT OR IGNORE INTO article_views(article_id,visitor_id) VALUES(?,?)",
+    ).run(String(req.params.id), visitor);
+    res.json({ ok: true });
+  });
+  app.get("/api/articles/:id/likes", (req, res) => {
+    res.json(articleLikes(getVisitor(req, res), String(req.params.id)));
+  });
+  app.post("/api/articles/:id/likes", limiter, (req, res) => {
+    const visitor = getVisitor(req, res);
+    const body = z.object({ liked: z.boolean() }).safeParse(req.body);
+    if (!body.success) throw new HttpError(400, "点赞状态无效。");
+    if (body.data.liked)
+      db.prepare(
+        "INSERT OR IGNORE INTO article_likes(article_id,visitor_id) VALUES(?,?)",
+      ).run(String(req.params.id), visitor);
+    else
+      db
+        .prepare("DELETE FROM article_likes WHERE article_id=? AND visitor_id=?")
+        .run(String(req.params.id), visitor);
+    res.json(articleLikes(visitor, String(req.params.id)));
+  });
+  const commentLimiter = rateLimit({
+    windowMs: 15 * 60000,
+    limit: 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: "评论有点频繁，请稍后再试。" },
+  });
+  app.get("/api/articles/:id/comments", (req, res) => {
+    const articleId = String(req.params.id);
+    const visitor = getVisitor(req, res);
+    const rows = db
+      .prepare(
+        "SELECT id,parent_id,reply_to,name,body,created_at FROM article_comments WHERE article_id=? AND approved=1 ORDER BY created_at,id DESC LIMIT 300",
+      )
+      .all(articleId);
+    const reactions = db
+      .prepare(
+        "SELECT comment_id,value,COUNT(*) count FROM article_comment_reactions GROUP BY comment_id,value",
+      )
+      .all() as {
+      comment_id: string;
+      value: number;
+      count: number;
+    }[];
+    const mine = db
+      .prepare("SELECT comment_id,value FROM article_comment_reactions WHERE visitor_id=?")
+      .all(visitor) as { comment_id: string; value: number }[];
+    const reactionMap = new Map<string, { likes: number; dislikes: number; reaction: -1 | 0 | 1 }>();
+    for (const reaction of reactions) {
+      const current = reactionMap.get(reaction.comment_id) || { likes: 0, dislikes: 0, reaction: 0 };
+      if (reaction.value === 1) current.likes = reaction.count;
+      else current.dislikes = reaction.count;
+      reactionMap.set(reaction.comment_id, current);
+    }
+    for (const reaction of mine) {
+      const current = reactionMap.get(reaction.comment_id) || { likes: 0, dislikes: 0, reaction: 0 };
+      current.reaction = reaction.value === 1 ? 1 : -1;
+      reactionMap.set(reaction.comment_id, current);
+    }
+    const response: ArticleCommentsResponse = {
+      comments: rows.map((row) => ({
+        id: String(row.id),
+        parentId: String(row.parent_id || ""),
+        replyTo: String(row.reply_to || ""),
+        name: String(row.name),
+        body: String(row.body),
+        createdAt: String(row.created_at),
+        ...(reactionMap.get(String(row.id)) || { likes: 0, dislikes: 0, reaction: 0 }),
+      })),
+      total: Number(
+        db
+          .prepare(
+            "SELECT COUNT(*) n FROM article_comments WHERE article_id=? AND approved=1",
+          )
+          .get(articleId)!.n,
+      ),
+    };
+    res.json(response);
+  });
+  app.post("/api/articles/:id/comments", commentLimiter, (req, res) => {
+    const input = articleCommentSchema.safeParse(req.body);
+    if (!input.success)
+      throw new HttpError(
+        400,
+        input.error.issues[0]?.message || "请检查评论内容。",
+      );
+    const articleId = String(req.params.id);
+    if (!readHome(db).content.articles.some((a) => a.id === articleId))
+      throw new HttpError(404, "这篇文章不存在。");
+    const visitor = getVisitor(req, res);
+    const { submissionId, email, body, parentId, replyTo } = input.data;
+    const year = now().getUTCFullYear();
+    const name = `访客-${year}${String(now().getUTCMonth() + 1).padStart(2, "0")}${String(now().getUTCDate()).padStart(2, "0")}${visitor.slice(0, 3).replace(/\D/g, "").padStart(3, "0")}`;
+    const previous = db
+      .prepare("SELECT visitor_id,email,body,parent_id,reply_to FROM article_comments WHERE id=?")
+      .get(submissionId);
+    if (previous) {
+      if (
+        previous.visitor_id !== visitor ||
+        previous.email !== email ||
+        previous.body !== body ||
+        String(previous.parent_id || "") !== parentId ||
+        String(previous.reply_to || "") !== replyTo
+      )
+        throw new HttpError(409, "这条评论已提交，请修改内容后重新发送。");
+      res.json({ received: true });
+      return;
+    }
+    db.prepare(
+      "INSERT INTO article_comments(id,article_id,visitor_id,name,email,body,parent_id,reply_to,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+    ).run(
+      submissionId,
+      articleId,
+      visitor,
+      name,
+      email,
+      body,
+      parentId,
+      replyTo,
+      now().toISOString(),
+    );
+    res.status(201).json({ received: true });
+  });
+  app.post("/api/articles/:id/comments/:commentId/reaction", commentLimiter, (req, res) => {
+    const parsed = z.object({ value: z.union([z.literal(1), z.literal(-1)]) }).safeParse(req.body);
+    if (!parsed.success) throw new HttpError(400, "操作无效。");
+    const visitor = getVisitor(req, res);
+    const commentId = String(req.params.commentId);
+    const current = db
+      .prepare("SELECT value FROM article_comment_reactions WHERE comment_id=? AND visitor_id=?")
+      .get(commentId, visitor) as { value: number } | undefined;
+    if (current?.value === parsed.data.value)
+      db.prepare("DELETE FROM article_comment_reactions WHERE comment_id=? AND visitor_id=?").run(commentId, visitor);
+    else
+      db.prepare(
+        "INSERT INTO article_comment_reactions(comment_id,visitor_id,value) VALUES(?,?,?) ON CONFLICT(comment_id,visitor_id) DO UPDATE SET value=excluded.value",
+      ).run(commentId, visitor, parsed.data.value);
+    res.json({ ok: true });
+  });
+  // 管理员删除评论：连同其下的所有子回复与表情一起删除
+  app.delete(
+    "/api/articles/:id/comments/:commentId",
+    o.auth.requireAdmin,
+    (req, res) => {
+      const articleId = String(req.params.id);
+      const commentId = String(req.params.commentId);
+      const rows = db
+        .prepare("SELECT id,parent_id FROM article_comments WHERE article_id=?")
+        .all(articleId) as { id: string; parent_id: string | null }[];
+      if (!rows.some((row) => String(row.id) === commentId))
+        throw new HttpError(404, "评论不存在或已删除。");
+      const ids = [commentId];
+      for (let i = 0; i < ids.length; i++) {
+        for (const row of rows)
+          if (String(row.parent_id || "") === ids[i]) ids.push(String(row.id));
+      }
+      const marks = ids.map(() => "?").join(",");
+      db.prepare(
+        `DELETE FROM article_comment_reactions WHERE comment_id IN (${marks})`,
+      ).run(...ids);
+      db.prepare(
+        `DELETE FROM article_comments WHERE article_id=? AND id IN (${marks})`,
+      ).run(articleId, ...ids);
+      res.json({ ok: true, removed: ids.length });
+    },
+  );
   app.post("/api/visits", limiter, async (req, res) => {
     const visitor = getVisitor(req, res);
     const p = z.object({ pageViewId: z.uuid() }).safeParse(req.body);
@@ -219,15 +422,25 @@ export function createApp(db: DatabaseSync, o: AppOptions) {
     else db.prepare("DELETE FROM likes WHERE visitor_id=?").run(visitor);
     res.json(stats(visitor));
   });
-  app.get("/api/weather", async (_req, res) =>
-    res.json(await weather(readHome(db).content.location)),
-  );
   const locationLimiter = rateLimit({
     windowMs: 60000,
     limit: 30,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: "地点查询有点频繁，请稍后重试。" },
+  });
+  app.get("/api/weather", async (_req, res) =>
+    res.json(await weather(readHome(db).content.location)),
+  );
+  // 访客浏览器定位后的天气（公开接口，按经纬度+时区查询，限流）
+  app.get("/api/weather/at", locationLimiter, async (req, res) => {
+    const parsed = weatherLocationSchema.safeParse({
+      latitude: Number(req.query.latitude),
+      longitude: Number(req.query.longitude),
+      timeZone: String(req.query.timeZone || ""),
+    });
+    if (!parsed.success) throw new HttpError(400, "天气位置无效。");
+    res.json(await weather(parsed.data));
   });
   app.get(
     "/api/locations",
@@ -253,9 +466,11 @@ export function createApp(db: DatabaseSync, o: AppOptions) {
   mountMessages(app, db, o.auth, getVisitor, now);
   const incoming = join(o.uploads, "incoming");
   mkdirSync(incoming, { recursive: true });
+  const IMAGE_MAX = 20 * 1024 * 1024; // 图片上限 20 MB
+  const AUDIO_MAX = 600 * 1024 * 1024; // 音频上限 600 MB（容纳约 500 MB 的单个文件）
   const upload = multer({
     dest: incoming,
-    limits: { fileSize: 50 * 1024 * 1024, files: 1, fields: 2 },
+    limits: { fileSize: AUDIO_MAX, files: 1, fields: 2 },
   });
   app.post(
     "/api/media",
@@ -267,7 +482,7 @@ export function createApp(db: DatabaseSync, o: AppOptions) {
         const kind = req.query.kind;
         if (!["image", "audio"].includes(String(kind)))
           throw new HttpError(400, "请选择图片或音乐素材。");
-        if (kind === "image" && req.file.size > 20 * 1024 * 1024)
+        if (kind === "image" && req.file.size > IMAGE_MAX)
           throw new HttpError(400, "图片不能超过 20 MB。");
         const id =
           kind === "audio"
@@ -283,7 +498,12 @@ export function createApp(db: DatabaseSync, o: AppOptions) {
           ...(row.duration ? { duration: Number(row.duration) } : {}),
         });
       } finally {
-        await unlink(req.file.path).catch(() => {});
+        // Windows 下 sharp 可能还短暂占用文件，带重试删除临时文件
+        await rm(req.file.path, {
+          force: true,
+          maxRetries: 5,
+          retryDelay: 60,
+        }).catch(() => {});
       }
     },
   );
@@ -324,6 +544,7 @@ export function createApp(db: DatabaseSync, o: AppOptions) {
       [
         "/",
         "/login",
+        "/edit",
         "/projects",
         "/articles",
         "/photos",
@@ -349,7 +570,7 @@ export function createApp(db: DatabaseSync, o: AppOptions) {
       }
       if (error instanceof multer.MulterError) {
         res.status(400).json({
-          error: "文件过大或上传无效，请使用 20 MB 以内图片或 50 MB 以内音频。",
+          error: "文件过大或上传无效，请使用 20 MB 以内图片或 600 MB 以内音频。",
         });
         return;
       }

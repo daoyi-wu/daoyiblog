@@ -102,6 +102,46 @@ export async function createSiteAuth(db: DatabaseSync, options: AuthOptions) {
       toNodeHandler(auth),
     );
     app.use(express.json({ limit: "2mb" }));
+    app.post(
+      "/api/admin/change-password",
+      rateLimit({
+        windowMs: 60_000,
+        limit: 10,
+        message: { error: "操作过于频繁，请稍后重试。" },
+      }),
+      originGuard,
+      requireAdmin,
+      async (req, res) => {
+        const input = z
+          .object({
+            currentPassword: z.string().min(1),
+            newPassword: z.string().min(12).max(128),
+          })
+          .safeParse(req.body);
+        if (!input.success) {
+          res.status(400).json({ error: "新密码至少需要 12 位字符。" });
+          return;
+        }
+        try {
+          await auth.api.changePassword({
+            body: {
+              currentPassword: input.data.currentPassword,
+              newPassword: input.data.newPassword,
+              revokeOtherSessions: true,
+            },
+            headers: fromNodeHeaders(req.headers),
+          });
+          res.json({ ok: true });
+        } catch (error) {
+          res.status(400).json({
+            error:
+              (error as { message?: string })?.message?.includes("current")
+                ? "当前密码不正确。"
+                : "修改失败，请检查当前密码后重试。",
+          });
+        }
+      },
+    );
     app.get("/api/admin/status", async (req, res) => {
       const data = await session(req);
       res.json({

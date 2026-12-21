@@ -19,8 +19,10 @@ import {
   articleExcerpt,
 } from "../../../shared/articles";
 import { mediaUrl, type HomeContent, type Media } from "../../../shared/model";
+import { MarkdownEditor } from "./Markdown";
 export type EditorSection =
   | "location"
+  | "labels"
   | "profile"
   | "projects"
   | "articles"
@@ -28,8 +30,8 @@ export type EditorSection =
   | "collections"
   | "friends"
   | "tracks";
-type Entry = Record<string, string | boolean | null>;
-type ContentSection = Exclude<EditorSection, "location">;
+type Entry = Record<string, string | boolean | null | string[]>;
+type ContentSection = Exclude<EditorSection, "location" | "labels">;
 function ArticleDateEditor({
   value,
   timeZone,
@@ -105,10 +107,236 @@ export function Editor({
   section: EditorSection;
   onClose: () => void;
 }) {
-  return section === "location" ? (
-    <LocationEditor onClose={onClose} />
-  ) : (
+  if (section === "location") return <LocationEditor onClose={onClose} />;
+  if (section === "labels") return <LabelsEditor onClose={onClose} />;
+  return (
     <ContentEditor section={section} onClose={onClose} />
+  );
+}
+
+type LabelGroup = keyof HomeContent["labels"];
+const labelFieldGroups: { group: LabelGroup; title: string }[] = [
+  { group: "brand", title: "站点标识" },
+  { group: "nav", title: "导航与按钮" },
+  { group: "home", title: "首页卡片" },
+  { group: "sections", title: "栏目页" },
+  { group: "reading", title: "阅读页" },
+  { group: "archive", title: "文章归档" },
+  { group: "empty", title: "空状态" },
+  { group: "music", title: "音乐" },
+  { group: "contact", title: "留言" },
+  { group: "footer", title: "页脚" },
+];
+const labelFieldNames: Record<string, string> = {
+  text: "站点标识文字（留空则跟随名字）",
+  home: "首页",
+  projects: "项目",
+  articles: "文字",
+  chat: "聊聊",
+  knowMe: "认识我按钮",
+  selectedProject: "精选项目眉题",
+  ongoing: "持续更新标签",
+  viewProjects: "查看项目",
+  recentArticles: "最近写下标题",
+  all: "全部",
+  checkinTitle: "签到标题",
+  welcome: "未签到提示",
+  checkedIn: "已签到提示（{count} 为次数）",
+  todayVisitors: "今日访客",
+  totalViews: "累计访问",
+  daysOnline: "运行天数",
+  recentCollections: "最近收集标题",
+  collectionCaption: "收集说明",
+  sideNote: "头像旁装饰文字",
+  bottomNote: "头像下方装饰文字",
+  projectsTitle: "项目栏目标题",
+  projectsEyebrow: "项目栏目眉题",
+  projectsDescription: "项目栏目说明",
+  projectsUnit: "项目数量单位",
+  articlesTitle: "文字栏目标题",
+  articlesEyebrow: "文字栏目眉题",
+  articlesDescription: "文字栏目说明",
+  articlesUnit: "文字数量单位",
+  photosTitle: "相册栏目标题",
+  photosEyebrow: "相册栏目眉题",
+  photosDescription: "相册栏目说明",
+  photosUnit: "照片数量单位",
+  collectionsTitle: "收集栏目标题",
+  collectionsEyebrow: "收集栏目眉题",
+  collectionsDescription: "收集栏目说明",
+  collectionsUnit: "收集数量单位",
+  friendsTitle: "友链栏目标题",
+  friendsEyebrow: "友链栏目眉题",
+  friendsDescription: "友链栏目说明",
+  friendsUnit: "朋友数量单位",
+  articleSearch: "文章搜索占位",
+  articleFilter: "文章筛选标题",
+  allCategories: "全部分类",
+  allTags: "全部标签",
+  categoryLabel: "分类",
+  tagsLabel: "标签",
+  like: "点赞",
+  liked: "已点赞",
+  comments: "评论标题",
+  commentName: "评论称呼标签",
+  commentNamePlaceholder: "评论称呼占位",
+  commentEmail: "评论邮箱标签",
+  commentEmailPlaceholder: "评论邮箱占位",
+  commentBody: "评论内容标签",
+  commentBodyPlaceholder: "评论内容占位",
+  commentSubmit: "发表评论",
+  commentSending: "正在发送",
+  commentEmpty: "评论为空",
+  commentPrivacy: "评论隐私提示",
+  articleBack: "文章返回文字",
+  projectBack: "项目返回文字",
+  collectionBack: "收集返回文字",
+  tocTitle: "目录标题",
+  tocCount: "目录节数单位",
+  collectionAll: "收集筛选 · 全部",
+  collectionPhoto: "收集筛选 · 图片",
+  collectionSite: "收集筛选 · 网站",
+  collectionIdea: "收集筛选 · 灵感",
+  collectionSearch: "收集搜索占位",
+  viewSource: "查看来源按钮",
+  categories: "分类标题",
+  tags: "标签标题",
+  data: "数据标题",
+  unitArticles: "文章数量单位",
+  unitCategories: "分类数量单位",
+  unitTags: "标签数量单位",
+  unitWords: "字数单位",
+  collectionsHome: "首页收集为空",
+  tracks: "音乐为空",
+  listEyebrow: "音乐列表眉题（{count} 为数量）",
+  current: "当前歌曲",
+  playing: "正在播放",
+  selected: "当前选择",
+  unnamed: "未命名歌曲",
+  playingShort: "播放中",
+  selectedShort: "已选择",
+  emptyTrack: "默认歌名",
+  emptyArtist: "默认歌手提示",
+  successTitle: "留言成功标题",
+  thanks: "留言感谢语",
+  delivered: "留言送达提示",
+  replyHint: "邮箱回复提示",
+  back: "回到页面",
+  intro: "留言说明",
+  nameLabel: "称呼标签",
+  namePlaceholder: "称呼占位",
+  emailLabel: "邮箱标签",
+  emailPlaceholder: "邮箱占位",
+  optional: "选填",
+  messageLabel: "留言标签",
+  messagePlaceholder: "留言占位",
+  privacy: "隐私提示",
+  website: "网站（蜜罐）",
+  submit: "发送留言",
+  sending: "正在发送",
+  socials: "社交账号提示",
+  madeWith: "页脚寄语",
+  admin: "管理",
+  administrator: "管理员",
+  weatherAndMark: "天气与标识",
+  mark: "标识说明",
+};
+
+function labelName(group: LabelGroup, key: string): string {
+  const overrides: Record<string, string> = {
+    "empty.photos": "相册为空",
+    "empty.friendsTitle": "友链空标题",
+    "music.eyebrow": "音乐眉题",
+    "music.title": "音乐标题",
+    "sources.weather": "天气与标识",
+    "archive.recentArticles": "最近文章标题",
+  };
+  return overrides[`${group}.${key}`] || labelFieldNames[key] || key;
+}
+
+function LabelsEditor({ onClose }: { onClose: () => void }) {
+  const { content, change } = useSite();
+  const [active, setActive] = useState<LabelGroup>(labelFieldGroups[0].group);
+  const [query, setQuery] = useState("");
+  const current = labelFieldGroups.find(({ group }) => group === active)!;
+  const entries = Object.entries(content!.labels[active]).filter(
+    ([key]) =>
+      !query.trim() ||
+      labelName(active, key).includes(query.trim()) ||
+      key.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  const update = (key: string, value: string) =>
+    change((c) => ({
+      ...c,
+      labels: {
+        ...c.labels,
+        [active]: { ...c.labels[active], [key]: value },
+      },
+    }));
+
+  return (
+    <Dialog
+      title="全站文案"
+      eyebrow="访客看到的文字都在这里，改完点底部「保存修改」发布"
+      wide
+      className="labels-dialog"
+      onClose={onClose}
+    >
+      <div className="labels-shell">
+        <aside className="labels-nav" aria-label="文案分组">
+          <div className="labels-nav-title">文案分组</div>
+          {labelFieldGroups.map(({ group, title }) => (
+            <button
+              key={group}
+              type="button"
+              className={group === active ? "active" : ""}
+              aria-pressed={group === active}
+              onClick={() => {
+                setActive(group);
+                setQuery("");
+              }}
+            >
+              <span>{title}</span>
+              <small>{Object.keys(content!.labels[group]).length}</small>
+            </button>
+          ))}
+        </aside>
+        <section className="labels-main">
+          <header className="labels-main-head">
+            <div>
+              <h3>{current.title}</h3>
+              <p>修改后点击底部「保存修改」发布</p>
+            </div>
+            <label className="labels-search">
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="搜索文案…"
+                aria-label="搜索文案"
+              />
+            </label>
+          </header>
+          <div className="labels-fields">
+            {entries.map(([key, value]) => (
+              <label className="label-field" key={key}>
+                <span className="label-field-top">
+                  <b>{labelName(active, key)}</b>
+                  <code>{active}.{key}</code>
+                </span>
+                <textarea
+                  rows={value.length > 60 ? 3 : 2}
+                  value={value}
+                  onChange={(event) => update(key, event.target.value)}
+                />
+              </label>
+            ))}
+            {!entries.length && (
+              <p className="labels-empty">没有匹配的文案，换个关键词试试。</p>
+            )}
+          </div>
+        </section>
+      </div>
+    </Dialog>
   );
 }
 function ContentEditor({
@@ -124,14 +352,15 @@ function ContentEditor({
     ),
     [uploading, setUploading] = useState(false),
     [uploadError, setUploadError] = useState("");
+  const [tagDraft, setTagDraft] = useState("");
   const list = section === "profile" ? [] : content![section];
   const entry = (section === "profile"
     ? { ...content!.profile, ...content!.social }
     : list.find((i) => i.id === selected)) as unknown as Entry | undefined;
-  const update = (key: string, value: string | boolean | null) => {
+  const update = (key: string, value: string | boolean | null | string[]) => {
     change((c) =>
       section === "profile"
-        ? ["github", "email", "xiaohongshu", "bilibili"].includes(key)
+        ? ["github", "email", "xiaohongshu", "bilibili", "wechat", "wechatQrId"].includes(key)
           ? { ...c, social: { ...c.social, [key]: value } }
           : { ...c, profile: { ...c.profile, [key]: value } }
         : ({
@@ -163,6 +392,8 @@ function ContentEditor({
         date: new Date().toISOString(),
         coverId: null,
         url: "",
+        category: "",
+        tags: [],
       };
     if (section === "photos")
       item = {
@@ -233,6 +464,13 @@ function ContentEditor({
     [next[at], next[to]] = [next[to], next[at]];
     change((c) => ({ ...c, [section]: next }) as HomeContent);
   };
+  const commitTagDraft = () => {
+    const tag = tagDraft.trim();
+    if (!tag) return;
+    const tags = Array.isArray(entry?.tags) ? entry.tags : [];
+    if (!tags.includes(tag) && tags.length < 12) update("tags", [...tags, tag]);
+    setTagDraft("");
+  };
   const file = async (
     e: ChangeEvent<HTMLInputElement>,
     field: string,
@@ -252,7 +490,9 @@ function ContentEditor({
       });
       change((c) =>
         section === "profile"
-          ? { ...c, profile: { ...c.profile, [field]: m.id } }
+          ? ["github", "email", "xiaohongshu", "bilibili", "wechat", "wechatQrId"].includes(field)
+            ? { ...c, social: { ...c.social, [field]: m.id } }
+            : { ...c, profile: { ...c.profile, [field]: m.id } }
           : ({
               ...c,
               [section]: c[section].map((i) =>
@@ -278,7 +518,7 @@ function ContentEditor({
       {label}
       {multiline ? (
         <textarea
-          value={String(entry?.[key] || "")}
+          value={String(entry?.[key] ?? "")}
           rows={key === "body" ? 10 : 3}
           placeholder={placeholder}
           onChange={(e) => update(key, e.target.value)}
@@ -287,7 +527,7 @@ function ContentEditor({
         <input
           type={type}
           placeholder={placeholder}
-          value={String(entry?.[key] || "")}
+          value={String(entry?.[key] ?? "")}
           onChange={(e) => update(key, e.target.value)}
         />
       )}
@@ -425,10 +665,9 @@ function ContentEditor({
                   {field("aboutBody", "认识我正文", true)}
                   {field("eyebrow", "顶部标签")}
                   {field("motto", "页脚寄语")}
-                  {field("github", "GitHub 链接")}
-                  {field("email", "联系邮箱", false, "email")}
                   {field("xiaohongshu", "小红书主页链接")}
-                  {field("bilibili", "Bilibili 主页链接")}
+                  {field("wechat", "微信号")}
+                  {asset("wechatQrId", "微信二维码")}
                 </>
               ) : (
                 <>
@@ -454,6 +693,44 @@ function ContentEditor({
                   )}
                   {section === "articles" && (
                     <>
+                      {field("category", "分类")}
+                      <label>
+                        标签
+                        <input
+                          value={tagDraft}
+                          placeholder="输入一个标签后按回车添加"
+                          onChange={(event) => setTagDraft(event.target.value)}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              commitTagDraft();
+                            }
+                          }}
+                          onBlur={commitTagDraft}
+                        />
+                      </label>
+                      <div className="tag-chips">
+                        {(Array.isArray(entry?.tags) ? entry.tags : []).map(
+                          (tag) => (
+                            <button
+                              key={tag}
+                              type="button"
+                              className="tag-chip"
+                              aria-label={`删除标签 ${tag}`}
+                              onClick={() =>
+                                update(
+                                  "tags",
+                                  (Array.isArray(entry?.tags) ? entry.tags : []).filter(
+                                    (item) => item !== tag,
+                                  ),
+                                )
+                              }
+                            >
+                              {tag} ×
+                            </button>
+                          ),
+                        )}
+                      </div>
                       {field(
                         "summary",
                         "摘要（可选）",
@@ -466,7 +743,14 @@ function ContentEditor({
                         timeZone={content!.location.timeZone}
                         onChange={(value) => update("date", value)}
                       />
-                      {field("body", "正文", true)}
+                      <label className="markdown-field-label">
+                        正文 · Markdown 实时渲染
+                        <MarkdownEditor
+                          value={String(entry?.body ?? "")}
+                          onChange={(next) => update("body", next)}
+                          placeholder={"# 一级标题\n\n正文内容，支持 **粗体**、*斜体*、[链接](url)、列表、引用、代码块和图片。"}
+                        />
+                      </label>
                       {field("url", "外部文章链接（可选）")}
                       {asset("coverId", "文章封面（可选）")}
                       <small>

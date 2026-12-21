@@ -34,7 +34,7 @@ interface SiteStore {
   setTheme: (theme: SiteTheme) => void;
   cancelEdit: () => Promise<void>;
   change: (fn: (content: HomeContent) => HomeContent) => void;
-  save: () => Promise<void>;
+  save: () => Promise<boolean>;
   notify: (text: string) => void;
   checkin: () => Promise<void>;
   like: () => Promise<void>;
@@ -109,15 +109,23 @@ export function SiteProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
   const save = async () => {
-    if (!draft || !home || saving) return;
+    if (!draft || !home || saving) return false;
     const validated = contentSchema.safeParse(draft);
     if (!validated.success) {
       setSaveError(`请检查内容：${validated.error.issues[0]?.message}`);
-      return;
+      return false;
     }
     setSaving(true);
     setSaveError("");
     try {
+      // 文章统一按发布日期倒序存储，编辑页列表/首页最近文章顺序都以日期为准
+      const stamp = (value: string) => {
+        const time = Date.parse(value);
+        return Number.isNaN(time) ? 0 : time;
+      };
+      validated.data.articles = [...validated.data.articles].sort(
+        (left, right) => stamp(right.date) - stamp(left.date),
+      );
       const result = await request<HomeResponse>("/api/home", {
         method: "PUT",
         body: JSON.stringify({
@@ -128,8 +136,10 @@ export function SiteProvider({ children }: { children: ReactNode }) {
       setHome(result);
       setDraft(null);
       notify("修改已保存，首页已更新。");
+      return true;
     } catch (e) {
       setSaveError((e as Error).message);
+      return false;
     } finally {
       setSaving(false);
     }
@@ -188,7 +198,14 @@ export function SiteProvider({ children }: { children: ReactNode }) {
           setSaveError("");
         },
         cancelEdit,
-        change: (fn) => setDraft((c) => (c ? fn(c) : c)),
+        // 保存后 draft 会清空；只要管理员还在编辑界面继续改，就自动从已保存内容续一份草稿，
+        // 避免“保存一次之后输入/删除标签全部没反应”。
+        change: (fn) =>
+          setDraft((c) => {
+            if (c) return fn(c);
+            if (!home || !auth?.authenticated) return c;
+            return fn(structuredClone(home.content));
+          }),
         save,
         notify,
         checkin,

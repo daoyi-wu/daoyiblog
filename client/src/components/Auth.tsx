@@ -105,14 +105,85 @@ export function LoginDialog({ onClose }: { onClose: () => void }) {
     </Dialog>
   );
 }
+export function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
+  const { notify } = useSite();
+  const [current, setCurrent] = useState(""),
+    [next, setNext] = useState(""),
+    [confirm, setConfirm] = useState(""),
+    [pending, setPending] = useState(false),
+    [error, setError] = useState("");
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError("");
+    if (next !== confirm) {
+      setError("两次输入的新密码不一致。");
+      return;
+    }
+    if (next.length < 12) {
+      setError("新密码至少需要 12 位字符。");
+      return;
+    }
+    setPending(true);
+    try {
+      await request("/api/admin/change-password", {
+        method: "POST",
+        body: JSON.stringify({ currentPassword: current, newPassword: next }),
+      });
+      notify("密码已修改，请用新密码重新登录。");
+      setCurrent(""); setNext(""); setConfirm("");
+      onClose();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <Dialog
+      title="修改管理员密码"
+      eyebrow="修改后其它设备上的登录会失效，需要用新密码重新登录"
+      busy={pending}
+      onClose={() => { if (!pending) onClose(); }}
+    >
+      <form className="auth-form" onSubmit={submit}>
+        <label>
+          当前密码
+          <input type="password" aria-label="当前密码" value={current}
+            onChange={(e) => setCurrent(e.target.value)} required autoComplete="current-password" />
+        </label>
+        <label>
+          新密码
+          <input type="password" aria-label="新密码" value={next}
+            onChange={(e) => setNext(e.target.value)} required minLength={12} autoComplete="new-password" />
+          <small>至少 12 位字符。</small>
+        </label>
+        <label>
+          确认新密码
+          <input type="password" aria-label="确认新密码" value={confirm}
+            onChange={(e) => setConfirm(e.target.value)} required minLength={12} autoComplete="new-password" />
+        </label>
+        {error && <p role="alert" className="form-error">{error}</p>}
+        <button className="button dark" disabled={pending}>
+          {pending ? "修改中…" : "确认修改"}
+          <Check size={16} />
+        </button>
+      </form>
+    </Dialog>
+  );
+}
+
 export function AdminBar({
   onLogin,
   onMessages,
   onTheme,
+  onLabels,
+  onPassword,
 }: {
   onLogin: () => void;
   onMessages: () => void;
   onTheme: () => void;
+  onLabels: () => void;
+  onPassword: () => void;
 }) {
   const {
     auth,
@@ -155,6 +226,13 @@ export function AdminBar({
             <Palette size={14} />
             更换主题
           </button>
+          <button
+            onClick={onLabels}
+            disabled={controlsBusy || !auth?.authenticated}
+            data-admin-action="labels"
+          >
+            全站文案
+          </button>
           {editing ? (
             <>
               <button
@@ -185,13 +263,20 @@ export function AdminBar({
             </>
           ) : (
             <>
-              <button
-                onClick={onMessages}
-                disabled={controlsBusy}
-                data-admin-action="messages"
-              >
-                留言箱
-              </button>
+          <button
+            onClick={onMessages}
+            disabled={controlsBusy}
+            data-admin-action="messages"
+          >
+            留言箱
+          </button>
+          <button
+            onClick={onPassword}
+            disabled={controlsBusy}
+            data-admin-action="password"
+          >
+            修改密码
+          </button>
               <button
                 className="admin-save"
                 onClick={beginEdit}

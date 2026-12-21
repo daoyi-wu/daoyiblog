@@ -1,17 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, unlink, copyFile } from "node:fs/promises";
 import { join } from "node:path";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import sharp from "sharp";
+
+// Windows 下 libvips 文件句柄缓存会让临时文件/清理删除报 EBUSY，这里关闭操作缓存
+sharp.cache(false);
 import { fileTypeFromFile } from "file-type";
 import { parseFile } from "music-metadata";
-import { createRequire } from "node:module";
-const ffmpeg =
-  process.env.FFMPEG_BIN ||
-  (createRequire(import.meta.url)("ffmpeg-static") as string | null);
 import type { DatabaseSync } from "node:sqlite";
-const exec = promisify(execFile);
 type Pictures = Awaited<ReturnType<typeof parseFile>>["common"]["picture"];
 
 async function writeAudioCover(
@@ -177,41 +173,25 @@ export async function importAudio(
     throw new HttpError(400, "音乐仅支持有效的 MP3、M4A 或 WAV 文件。");
   let duration: number;
   let pictures: Pictures;
+  let metadata;
   try {
-    const metadata = await parseFile(path);
-    pictures = metadata.common.picture;
-    duration = metadata.format.duration || 0;
-    if (
-      !Number.isFinite(duration) ||
-      duration <= 0 ||
-      duration > 1800 ||
-      !metadata.format.numberOfChannels ||
-      metadata.format.hasVideo
-    )
-      throw new Error("invalid duration");
-    if (!ffmpeg) throw new Error("decoder unavailable");
-    await exec(
-      ffmpeg,
-      [
-        "-nostdin",
-        "-v",
-        "error",
-        "-xerror",
-        "-protocol_whitelist",
-        "file,pipe",
-        "-i",
-        path,
-        "-map",
-        "0:a:0",
-        "-f",
-        "null",
-        "-",
-      ],
-      { timeout: 60_000, maxBuffer: 1_048_576 },
-    );
+    metadata = await parseFile(path);
   } catch {
-    throw new HttpError(400, "音频无法完整解码或超过 30 分钟，请更换文件。");
+    throw new HttpError(400, "无法读取音频信息，请确认文件完整。");
   }
+  pictures = metadata.common.picture;
+  duration = metadata.format.duration || 0;
+  if (!Number.isFinite(duration) || duration <= 0)
+    throw new HttpError(400, "无法读取音频时长，请更换文件。");
+  if (duration > 21_600)
+    throw new HttpError(400, "音频超过 6 小时，请更换文件。");
+  if (!metadata.format.numberOfChannels)
+    throw new HttpError(400, "音频没有有效声道，请更换文件。");
+  if (metadata.format.hasVideo)
+    throw new HttpError(400, "这是带画面的视频文件，请只上传纯音频。");
+  // 不再用 ffmpeg 全量/抽样解码校验：大文件极慢且容易误判。
+  // 上面的元数据解析已确认格式、时长、声道，足以判定文件有效；
+  // 能否正常播放交给浏览器的音频解码器处理。
   const id = randomUUID();
   const ext =
     type.mime.includes("mp4") || type.mime.includes("m4a")

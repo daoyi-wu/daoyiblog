@@ -1,25 +1,34 @@
 import { useEffect, useState, type MouseEvent } from "react";
 
-export const sectionNames = {
+export const sectionKeys = {
   projects: "项目",
   articles: "文字",
   photos: "相册",
   collections: "收集",
   friends: "友链",
 } as const;
-export type Section = keyof typeof sectionNames;
+export const sectionNames = sectionKeys;
+export type Section = keyof typeof sectionKeys;
 export type Page = "home" | Section;
 
-function readRoute(): { page: Page; id?: string } {
+type Route = { page: Page; id?: string; q?: string };
+
+function readRoute(): Route {
   const path = location.pathname.replace(/^\/+|\/+$/g, "");
+  const params = new URLSearchParams(location.search);
   return {
-    page: Object.hasOwn(sectionNames, path) ? (path as Section) : "home",
-    id: new URLSearchParams(location.search).get("item") || undefined,
+    page: Object.hasOwn(sectionKeys, path) ? (path as Section) : "home",
+    id: params.get("item") || undefined,
+    q: params.get("q") || undefined,
   };
 }
 
-export function pageUrl(page: Page, id?: string) {
-  return `${page === "home" ? "/" : `/${page}`}${id ? `?${new URLSearchParams({ item: id })}` : ""}`;
+export function pageUrl(page: Page, id?: string, q?: string) {
+  const params = new URLSearchParams();
+  if (id) params.set("item", id);
+  if (q) params.set("q", q);
+  const query = params.toString();
+  return `${page === "home" ? "/" : `/${page}`}${query ? `?${query}` : ""}`;
 }
 
 // Keep the application and its single audio player mounted between sections.
@@ -30,11 +39,11 @@ export function usePageNavigation() {
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
   }, []);
-  const navigate = (page: Page, id?: string) => {
-    const url = pageUrl(page, id);
+  const navigate = (page: Page, id?: string, q?: string) => {
+    const url = pageUrl(page, id, q);
     if (`${location.pathname}${location.search}` !== url)
       history.pushState(null, "", url);
-    setRoute({ page, id });
+    setRoute({ page, id, q });
     if (
       !id ||
       route.page !== page ||
