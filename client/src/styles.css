@@ -1482,6 +1482,10 @@ img.project-cover {
   flex-shrink: 0;
   border: 1px solid var(--theme-line, #e5e7de);
   border-radius: 50%;
+  line-height: 1;
+}
+.icon-button svg {
+  display: block;
 }
 .dialog-body {
   padding: 27px 30px;
@@ -3094,6 +3098,9 @@ img.project-cover {
   background: none;
   font-size: 11px;
   color: var(--theme-muted, #8b9280);
+  /* 覆盖点击层 z-index:1，需抬到其上方才能点到 */
+  position: relative;
+  z-index: 2;
 }
 .article-card-stats .share-trigger-stat:hover {
   background: none;
