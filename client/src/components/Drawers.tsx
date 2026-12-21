@@ -11,6 +11,7 @@ import { Friends } from "./Friends";
 import { ArticleTime } from "./ArticleTime";
 import { articleExcerpt } from "../../../shared/articles";
 import { ArticleExtras } from "./ArticleExtras";
+import { ArticleShareButton } from "./ShareArticle";
 import {
   ArticleToc,
   MarkdownView,
@@ -308,18 +309,23 @@ function ContentBody({
         <ArrowLeft size={16} />
         {label}
       </button>
-      {onEdit && (
-        <EditButton
-          onClick={onEdit}
-          label={
-            panel === "articles"
-              ? "编辑文章"
-              : panel === "projects"
-                ? "编辑项目"
-                : "编辑收集"
-          }
-        />
-      )}
+      <div className="reading-toolbar-actions">
+        {panel === "articles" && article && (
+          <ArticleShareButton article={article} variant="toolbar" />
+        )}
+        {onEdit && (
+          <EditButton
+            onClick={onEdit}
+            label={
+              panel === "articles"
+                ? "编辑文章"
+                : panel === "projects"
+                  ? "编辑项目"
+                  : "编辑收集"
+            }
+          />
+        )}
+      </div>
     </div>
   );
   return (
@@ -384,7 +390,7 @@ function ContentBody({
                 <ArrowUpRight size={16} />
               </a>
             )}
-            <ArticleExtras articleId={article.id} />
+            <ArticleExtras article={article} />
           </article>
         ) : (
           <>
@@ -434,11 +440,13 @@ function ContentBody({
               </aside>
               <section className="article-card-column" aria-label="文章列表">
                 {displayedArticles.map((a) => (
-                  <button
-                    className="article-archive-card"
-                    key={a.id}
-                    onClick={() => setSelected(a.id)}
-                  >
+                  <article className="article-archive-card" key={a.id}>
+                    <button
+                      type="button"
+                      className="article-card-hit"
+                      aria-label={`阅读《${a.title.trim() || "未命名文字"}》`}
+                      onClick={() => setSelected(a.id)}
+                    />
                     <div className="article-card-content">
                       <h3>{a.title.trim() || "未命名文字"}</h3>
                       <p>{articleExcerpt(a)}</p>
@@ -472,7 +480,8 @@ function ContentBody({
                         <span>NO COVER</span>
                       )}
                     </div>
-                  </button>
+                    <ArticleShareButton article={a} variant="card" />
+                  </article>
                 ))}
                 {!displayedArticles.length && (
                   <Empty>{content!.labels.empty.articles}</Empty>

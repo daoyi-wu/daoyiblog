@@ -3,7 +3,7 @@ import rateLimit from "express-rate-limit";
 import multer from "multer";
 import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
@@ -540,6 +540,49 @@ export function createApp(db: DatabaseSync, o: AppOptions) {
       }),
     );
     app.use(express.static(o.staticDir, { index: false, maxAge: 0 }));
+    // 分享出去的 /articles?item=<id> 由服务端注入文章标题/摘要/封面，
+    // 微信、微博、QQ 等抓取预览时才能拿到正确的卡片，而不是站点通用标题。
+    const escapeMeta = (value: string) =>
+      value.replace(/[&<>"']/g, (char) =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+          char
+        ]!,
+      );
+    const withArticleMeta = (req: express.Request, html: string) => {
+      const id = typeof req.query.item === "string" ? req.query.item : "";
+      if (req.path !== "/articles" || !id) return html;
+      const home = readHome(db).content;
+      const article = home.articles.find((item) => item.id === id);
+      if (!article) return html;
+      const title = article.title.trim() || "未命名文字";
+      const description =
+        article.summary.trim() ||
+        article.body
+          .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+          .replace(/[#*>`|\[\]()\-]/g, " ")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 140);
+      const origin = `${req.protocol}://${req.get("host") || ""}`;
+      const url = `${origin}/articles?item=${encodeURIComponent(id)}`;
+      const image = article.coverId ? `${origin}/api/media/${article.coverId}` : "";
+      const tags = [
+        `<title>${escapeMeta(`${title} · ${home.profile.name}`)}</title>`,
+        `<meta name="description" content="${escapeMeta(description)}" />`,
+        `<meta property="og:type" content="article" />`,
+        `<meta property="og:site_name" content="${escapeMeta(home.profile.name)}" />`,
+        `<meta property="og:title" content="${escapeMeta(title)}" />`,
+        `<meta property="og:description" content="${escapeMeta(description)}" />`,
+        `<meta property="og:url" content="${escapeMeta(url)}" />`,
+        image ? `<meta property="og:image" content="${escapeMeta(image)}" />` : "",
+        `<meta name="twitter:card" content="${image ? "summary_large_image" : "summary"}" />`,
+      ]
+        .filter(Boolean)
+        .join("\n    ");
+      return html
+        .replace(/<title>[\s\S]*?<\/title>/, tags)
+        .replace(/<meta\s+name="description"[\s\S]*?\/>/, "");
+    };
     app.get(
       [
         "/",
@@ -551,10 +594,15 @@ export function createApp(db: DatabaseSync, o: AppOptions) {
         "/collections",
         "/friends",
       ],
-      (_req, res) =>
-        res.sendFile(join(o.staticDir!, "index.html"), {
-          headers: { "Cache-Control": "no-cache" },
-        }),
+      async (req, res, next) => {
+        try {
+          const html = await readFile(join(o.staticDir!, "index.html"), "utf8");
+          res.setHeader("Cache-Control", "no-cache");
+          res.type("html").send(withArticleMeta(req, html));
+        } catch (error) {
+          next(error);
+        }
+      },
     );
   }
   app.use(

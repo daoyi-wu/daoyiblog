@@ -17,6 +17,7 @@ import type {
 } from "../../../shared/model";
 import { request } from "../api";
 import { useSite } from "../store";
+import { ArticleShareButton, type ShareArticle } from "./ShareArticle";
 
 function useArticleLikes(articleId: string) {
   const [state, setState] = useState<ArticleLikeState | null>(null);
@@ -374,8 +375,9 @@ function CommentThread({
   );
 }
 
-export function ArticleExtras({ articleId }: { articleId: string }) {
+export function ArticleExtras({ article }: { article: ShareArticle }) {
   const { content } = useSite();
+  const articleId = article.id;
   const labels = content!.labels.sections;
   const likes = useArticleLikes(articleId);
   return (
@@ -394,6 +396,7 @@ export function ArticleExtras({ articleId }: { articleId: string }) {
           <MessageSquare size={18} />
           {labels.comments}
         </span>
+        <ArticleShareButton article={article} variant="inline" />
       </div>
       <ArticleComments articleId={articleId} />
     </>

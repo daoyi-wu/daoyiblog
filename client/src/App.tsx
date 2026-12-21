@@ -143,12 +143,19 @@ export default function App() {
     }
     setPanel(null);
     if (content) {
-      document.title =
-        route.page === "home" ? content.labels.nav.home : content.labels.nav[route.page];
+      const articleTitle =
+        route.page === "articles" && route.id
+          ? content.articles.find((a) => a.id === route.id)?.title.trim()
+          : "";
+      document.title = articleTitle
+        ? `${articleTitle} · ${content.profile.name}`
+        : route.page === "home"
+          ? content.labels.nav.home
+          : content.labels.nav[route.page];
       if (changedPage || changedDetail)
         main.current?.focus({ preventScroll: true });
     }
-  }, [route.page, route.id, content?.profile.name]);
+  }, [route.page, route.id, content?.profile.name, content?.articles]);
   const open = (kind: Panel, id?: string) => {
     if (Object.hasOwn(sectionNames, kind)) route.navigate(kind as Section, id);
     else setPanel({ kind, id });
