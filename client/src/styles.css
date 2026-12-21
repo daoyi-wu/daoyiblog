@@ -1484,6 +1484,12 @@ img.project-cover {
   border-radius: 50%;
   line-height: 1;
 }
+/* 弹窗可能嵌套在文章容器里（如 .article-engagement 会把内部 button 设成 inline-flex），
+   用更高优先级固定关闭按钮为 grid，确保 X 图标水平垂直都居中 */
+.dialog .icon-button {
+  display: grid;
+  place-items: center;
+}
 .icon-button svg {
   display: block;
 }
