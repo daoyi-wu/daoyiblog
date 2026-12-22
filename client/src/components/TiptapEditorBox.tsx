@@ -46,6 +46,7 @@ import {
   Trash2,
   Rows3,
   Columns3,
+  Images,
 } from "lucide-react";
 import { request } from "../api";
 import { mediaUrl } from "../../../shared/model";
@@ -91,6 +92,13 @@ function buildImageTitle(attrs: Record<string, unknown> | undefined) {
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+/** 判断粘贴的纯文本是否含 Markdown 结构（链接/表格），需要走 Markdown 解析而非纯文本粘贴 */
+function isMarkdownText(text: string) {
+  // Markdown 链接 [文字](url)：避免 Tiptap 把括号转义成 \[..]([url])(url) 的坏格式
+  if (/\[[^\]\n]+\]\([^)]+\)/.test(text)) return true;
+  return isMarkdownTable(text);
 }
 
 /** 判断粘贴的纯文本是不是一段 Markdown 管道表格：有表头行 + 分隔行。 */
@@ -254,10 +262,10 @@ export default function TiptapEditorBox({
           })();
           return true;
         }
-        // 粘贴纯文本 Markdown 表格时，交给 Markdown 解析器还原成真正的表格节点，
-        // 否则管道符表格会以普通字符粘进来。
+        // 粘贴纯文本 Markdown（表格 / 链接）时，交给 Markdown 解析器还原成真正的节点，
+        // 否则管道符表格、[文字](url) 链接会以转义后的字符粘进来且无法编辑。
         const text = event.clipboardData?.getData("text/plain") ?? "";
-        if (text && isMarkdownTable(text)) {
+        if (text && isMarkdownText(text)) {
           event.preventDefault();
           editor
             ?.chain()
@@ -317,6 +325,42 @@ export default function TiptapEditorBox({
               attrs: { src: url, alt: file.name, align: "left" },
             })
             .run();
+        }
+      })();
+    };
+    input.click();
+  };
+
+  const addImageGrid = () => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    input.multiple = true;
+    input.onchange = () => {
+      const files = Array.from(input.files ?? []).slice(0, 4);
+      if (!files.length) return;
+      void (async () => {
+        const uploaded: { url: string; name: string }[] = [];
+        for (const file of files) {
+          const url = await uploadImage(file);
+          if (url) uploaded.push({ url, name: file.name });
+        }
+        if (uploaded.length && editor?.isDestroyed !== true) {
+          // 每张图片各占一个段落；保存后 getMarkdown() 写成连续图片行，
+          // 阅读页据此渲染成一行网格。一次性插入完整节点数组，避免链式插入位置错乱。
+          const nodes = uploaded.flatMap((item) => [
+            {
+              type: "image",
+              attrs: { src: item.url, alt: item.name, align: "left" },
+            },
+            { type: "paragraph" },
+          ]);
+          editor.chain().focus().insertContent(nodes).run();
+          onNotifyRef.current(
+            uploaded.length < 2
+              ? "已插入 1 张图片；再多放几张就会排成一行网格。"
+              : `已插入 ${uploaded.length} 张图片，阅读页会排成一行网格。`,
+          );
         }
       })();
     };
@@ -545,6 +589,9 @@ export default function TiptapEditorBox({
         <div className="ttp-tb-group">
           <ToolButton title="插入图片" onClick={addImage}>
             <ImageIcon size={16} />
+          </ToolButton>
+          <ToolButton title="插入图片网格（一次最多4张，横排对齐）" onClick={addImageGrid}>
+            <Images size={16} />
           </ToolButton>
         </div>
         <div className="ttp-tb-group">

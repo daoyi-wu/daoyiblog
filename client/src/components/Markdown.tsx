@@ -62,7 +62,13 @@ function imageMeta(title: string | undefined) {
 }
 
 function inlineMarkdown(value: string) {
-  return escapeHtml(value)
+  // 修复旧编辑器粘贴链接时产生的坏格式：\[文字\]([url) ](url) → [文字](url)
+  // 实际坏格式形如 \[MagPie\]([http://usemagpie.ai)](http://usemagpie.ai)
+  const normalized = value.replace(
+    /\\\[([^\]]+?)\\\]\(\[(https?:\/\/[^\s)\]]+)\)\]\((https?:\/\/[^\s)]+)\)/g,
+    (_m, text: string, _inner: string, url: string) => `[${text}](${url})`,
+  );
+  return escapeHtml(normalized)
     .replace(
       /!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;([^&]*)&quot;)?\)/g,
       (_match, alt: string, src: string, title?: string) => {
@@ -95,6 +101,28 @@ function decodeEntities(value: string) {
 }
 
 // 表格单元格：支持用 <div style="width:55px">…</div> 指定该列宽度（单元格里会显示内部文字）
+const IMAGE_LINE = /^\s*!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)\s*$/;
+
+/** 一行是否单独是一张图片（不含其它文字） */
+function isImageLine(line: string) {
+  return IMAGE_LINE.test(line);
+}
+
+/** 把连续图片行渲染成等宽网格：一行最多 4 张，自动缩放对齐 */
+function renderImageGrid(imageLines: string[]) {
+  const cells = imageLines.map((line) => {
+    const match = IMAGE_LINE.exec(line)!;
+    const alt = escapeHtml(match[1]);
+    const src = match[2];
+    const meta = imageMeta(match[3]);
+    const align = meta.align && ["left", "center", "right"].includes(meta.align)
+      ? ` data-align="${meta.align}"`
+      : "";
+    return `<img src="${escapeHtml(src)}" alt="${alt}"${align} loading="lazy" />`;
+  });
+  return `<div class="img-grid">${cells.join("")}</div>`;
+}
+
 function parseTableCell(raw: string): { html: string; width?: string } {
   let text = raw.trim();
   let width: string | undefined;
@@ -237,6 +265,38 @@ export function parseMarkdown(source: string): { html: string; headings: Markdow
     if (code) {
       codeLines.push(line);
       continue;
+    }
+    // 连续图片行 → 一行最多 4 张的等宽网格（单张仍走普通 <p><img>）
+    // 编辑器保存时图片之间可能夹多个空行，这里允许跳过空行，但遇到其它内容就停止
+    if (isImageLine(line)) {
+      flushParagraph();
+      closeList();
+      closeQuote();
+      const group: string[] = [line];
+      let next = lineIndex + 1;
+      while (next < lines.length) {
+        const candidate = lines[next];
+        if (isImageLine(candidate)) {
+          group.push(candidate);
+          next++;
+          continue;
+        }
+        if (!candidate.trim()) {
+          // 只有后面（跳过空行后）还是图片行才继续，否则留给空行逻辑处理
+          const ahead = lines.slice(next + 1).find((item) => item.trim());
+          if (ahead && isImageLine(ahead)) {
+            next++;
+            continue;
+          }
+        }
+        break;
+      }
+      if (group.length >= 2) {
+        output.push(renderImageGrid(group));
+        lineIndex = next - 1;
+        continue;
+      }
+      // 单张：落回下面普通段落处理
     }
     const heading = /^(#{1,6})\s+(.+)$/.exec(line);
     if (heading) {
