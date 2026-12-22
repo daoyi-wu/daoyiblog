@@ -42,6 +42,10 @@ import {
   Heading1,
   Heading2,
   Heading3,
+  Plus,
+  Trash2,
+  Rows3,
+  Columns3,
 } from "lucide-react";
 import { request } from "../api";
 import { mediaUrl } from "../../../shared/model";
@@ -87,6 +91,17 @@ function buildImageTitle(attrs: Record<string, unknown> | undefined) {
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+/** 判断粘贴的纯文本是不是一段 Markdown 管道表格：有表头行 + 分隔行。 */
+function isMarkdownTable(text: string) {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length < 2) return false;
+  const separator = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/;
+  return lines.slice(0, 4).some((line) => separator.test(line) && line.includes("|"));
 }
 
 const AlignedImage = TiptapImage.extend({
@@ -217,27 +232,41 @@ export default function TiptapEditorBox({
       handlePaste: (_view, event) => {
         const items = Array.from(event.clipboardData?.items ?? []);
         const images = items.filter((it) => it.type.startsWith("image/"));
-        if (!images.length) return false;
-        event.preventDefault();
-        const files = images
-          .map((it) => it.getAsFile())
-          .filter((f): f is File => !!f);
-        void (async () => {
-          for (const file of files) {
-            const url = await uploadImage(file);
-            if (url && editor?.isDestroyed !== true) {
-              editor
-                ?.chain()
-                .focus()
-                .insertContent({
-                  type: "image",
-                  attrs: { src: url, alt: file.name, align: "left" },
-                })
-                .run();
+        if (images.length) {
+          event.preventDefault();
+          const files = images
+            .map((it) => it.getAsFile())
+            .filter((f): f is File => !!f);
+          void (async () => {
+            for (const file of files) {
+              const url = await uploadImage(file);
+              if (url && editor?.isDestroyed !== true) {
+                editor
+                  ?.chain()
+                  .focus()
+                  .insertContent({
+                    type: "image",
+                    attrs: { src: url, alt: file.name, align: "left" },
+                  })
+                  .run();
+              }
             }
-          }
-        })();
-        return true;
+          })();
+          return true;
+        }
+        // 粘贴纯文本 Markdown 表格时，交给 Markdown 解析器还原成真正的表格节点，
+        // 否则管道符表格会以普通字符粘进来。
+        const text = event.clipboardData?.getData("text/plain") ?? "";
+        if (text && isMarkdownTable(text)) {
+          event.preventDefault();
+          editor
+            ?.chain()
+            .focus()
+            .insertContent(text.trim(), { contentType: "markdown" })
+            .run();
+          return true;
+        }
+        return false;
       },
     },
     onUpdate: ({ editor }) => {
@@ -308,6 +337,7 @@ export default function TiptapEditorBox({
   const headingLevel = [1, 2, 3].find((l) =>
     editor.isActive("heading", { level: l }),
   );
+  const tableActive = editor.isActive("table");
   const imageSelected = editor.isActive("image");
   const imageAlign = String(editor.getAttributes("image").align ?? "left");
   const setImageAlign = (align: ImageAlign) => {
@@ -466,7 +496,7 @@ export default function TiptapEditorBox({
         <div className="ttp-tb-group">
           <ToolButton
             title="插入表格"
-            active={editor.isActive("table")}
+            active={tableActive}
             onClick={() =>
               editor
                 .chain()
@@ -477,6 +507,42 @@ export default function TiptapEditorBox({
           >
             <TableIcon size={16} />
           </ToolButton>
+          {tableActive && (
+            <>
+              <ToolButton
+                title="在下方加一行"
+                onClick={() => editor.chain().focus().addRowAfter().run()}
+              >
+                <Rows3 size={16} />
+              </ToolButton>
+              <ToolButton
+                title="在右侧加一列"
+                onClick={() => editor.chain().focus().addColumnAfter().run()}
+              >
+                <Columns3 size={16} />
+              </ToolButton>
+              <ToolButton
+                title="删除当前行"
+                onClick={() => editor.chain().focus().deleteRow().run()}
+              >
+                <span className="ttp-tb-text">删行</span>
+              </ToolButton>
+              <ToolButton
+                title="删除当前列"
+                onClick={() => editor.chain().focus().deleteColumn().run()}
+              >
+                <span className="ttp-tb-text">删列</span>
+              </ToolButton>
+              <ToolButton
+                title="删除整个表格"
+                onClick={() => editor.chain().focus().deleteTable().run()}
+              >
+                <Trash2 size={16} />
+              </ToolButton>
+            </>
+          )}
+        </div>
+        <div className="ttp-tb-group">
           <ToolButton title="插入图片" onClick={addImage}>
             <ImageIcon size={16} />
           </ToolButton>
