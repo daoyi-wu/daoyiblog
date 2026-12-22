@@ -37,3 +37,21 @@ test("标题仍会生成可用于目录的 id", () => {
   assert.equal(headings[2].id, headings[1].id + "-2");
   assert.match(html, /<h3 id="治理级-2">治理级<\/h3>/);
 });
+
+test("目录标题去掉行内 Markdown 标记，正文标题保留加粗", () => {
+  const { html, headings } = parseMarkdown("## **（一）基本的前置概念**\n\n### 带 `行内代码` 的标题");
+  assert.equal(headings[0].text, "（一）基本的前置概念");
+  assert.equal(headings[1].text, "带 行内代码 的标题");
+  assert.match(html, /<h2[^>]*><strong>（一）基本的前置概念<\/strong><\/h2>/);
+});
+
+test("代码块渲染成带语言标签/复制/行号的卡片，且顶部无空行", () => {
+  const { html } = parseMarkdown("```python\n3<5 and 5>3  # 注释\n```");
+  assert.match(html, /<div class="code-block">/);
+  assert.match(html, /<span class="code-lang">python<\/span>/);
+  assert.match(html, /<button type="button" class="code-copy" title="复制代码">复制<\/button>/);
+  assert.match(html, /<span class="code-line">/);
+  assert.match(html, /<code><span class="code-line">/); // 开头紧跟代码行，无前导换行
+  assert.match(html, /class="c-comment"/);
+  assert.doesNotMatch(html, /&lt;pre&gt;/);
+});

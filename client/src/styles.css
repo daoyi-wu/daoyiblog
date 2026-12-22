@@ -1932,26 +1932,99 @@ img.project-cover {
   border: 0;
   border-top: 1px solid var(--line, #e8e8e1);
 }
-.prose code {
+.prose :not(pre) > code {
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 0.9em;
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: var(--theme-soft, #f0f1ea);
+  font-size: 0.88em;
+  padding: 2px 7px;
+  border: 1px solid #d8e6a8;
+  border-radius: 5px;
+  background: #f2f8dc;
+  color: #4a6b12;
+  font-weight: 600;
 }
-.prose pre {
-  margin: 12px 0;
-  padding: 12px 14px;
+/* 代码块卡片：深色主题 + 语言标签 + 复制 + 行号 + 语法高亮 */
+.prose .code-block {
+  margin: 16px 0;
   border-radius: 8px;
-  background: var(--theme-soft, #f0f1ea);
+  overflow: hidden;
+  background: #282c34;
+  box-shadow: 0 4px 16px rgba(20, 24, 32, 0.14);
+}
+.prose .code-block .code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 15px;
+  background: #21252b;
+  border-bottom: 1px solid #333842;
+}
+.prose .code-block .code-lang {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  color: #abb2bf;
+  letter-spacing: 0.3px;
+}
+.prose .code-block .code-copy {
+  font-size: 12px;
+  color: #abb2bf;
+  padding: 3px 11px;
+  border: 1px solid #3a404b;
+  border-radius: 5px;
+  background: #2c313a;
+  white-space: nowrap;
+}
+.prose .code-block .code-copy:hover {
+  color: #fff;
+  border-color: #61afef;
+  background: #333945;
+}
+.prose .code-block pre {
+  margin: 0;
+  padding: 12px 0 14px;
+  border-radius: 0;
+  background: transparent;
   overflow-x: auto;
   white-space: pre;
-  line-height: 1.6;
+  line-height: 1.75;
 }
-.prose pre code {
-  padding: 0;
+.prose .code-block pre code {
+  display: block;
+  padding: 0 16px 0 0;
   background: none;
-  font-size: 0.9em;
+  color: #abb2bf;
+  font-size: 12.5px;
+  line-height: 1.75;
+  counter-reset: line;
+}
+.prose .code-block .code-line {
+  display: block;
+  min-height: 1.75em;
+}
+.prose .code-block .code-line::before {
+  counter-increment: line;
+  content: counter(line);
+  display: inline-block;
+  width: 3.5em;
+  padding-right: 1em;
+  margin-right: 1em;
+  text-align: right;
+  color: #5c6370;
+  border-right: 1px solid #3a404b;
+  user-select: none;
+}
+.prose .code-block .c-comment {
+  color: #7f848e;
+  font-style: italic;
+}
+.prose .code-block .c-string {
+  color: #98c379;
+}
+.prose .code-block .c-keyword {
+  color: #c678dd;
+}
+.prose .code-block .c-number {
+  color: #d19a66;
 }
 .prose img {
   display: block;
@@ -2316,7 +2389,7 @@ img.project-cover {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  width: 240px;
+  width: 276px;
   max-height: calc(100vh - 150px);
   overflow: auto;
   padding: 18px;

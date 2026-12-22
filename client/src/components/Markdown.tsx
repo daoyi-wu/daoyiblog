@@ -141,6 +141,46 @@ function isTableSeparator(line: string) {
   return /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)+\|?\s*$/.test(line);
 }
 
+/** 目录里的标题去掉行内 Markdown 标记（**加粗**、`代码` 等），只留纯文字 */
+function plainHeadingText(value: string) {
+  return value
+    .replace(/\*\*/g, "")
+    .replace(/\*/g, "")
+    .replace(/`/g, "")
+    .trim();
+}
+
+/** 极简语法高亮：先按 token 切分，再逐段转义，避免 XSS 与 span 嵌套 */
+function highlightCodeLine(line: string) {
+  // 注释需排除 URL 里的 //（前面是冒号）
+  const tokenRe =
+    /(#.*$|(?<!:)\/\/.*$|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\b(?:def|class|return|import|from|if|else|elif|for|while|in|not|and|or|True|False|None|null|true|false|const|let|var|function|async|await|new|echo|curl|sh|npm|node|python|sudo|apt|export|print|lambda|try|except|with|as|pass|break|continue|SELECT|FROM|WHERE|INSERT|UPDATE|DELETE)\b|\b\d+(?:\.\d+)?\b)/g;
+  let html = "";
+  let last = 0;
+  for (const match of line.matchAll(tokenRe)) {
+    const index = match.index ?? 0;
+    html += escapeHtml(line.slice(last, index));
+    const token = match[0];
+    let cls = "c-keyword";
+    if (/^#|^\/\//.test(token)) cls = "c-comment";
+    else if (/^["']/.test(token)) cls = "c-string";
+    else if (/^\d/.test(token)) cls = "c-number";
+    html += `<span class="${cls}">${escapeHtml(token)}</span>`;
+    last = index + token.length;
+  }
+  html += escapeHtml(line.slice(last));
+  return html;
+}
+
+/** 渲染成带语言标签、复制按钮和行号的代码卡片 */
+function renderCodeBlock(lang: string, lines: string[]) {
+  const label = lang || "code";
+  const body = lines
+    .map((line) => `<span class="code-line">${highlightCodeLine(line)}</span>`)
+    .join("");
+  return `<div class="code-block"><div class="code-head"><span class="code-lang">${escapeHtml(label)}</span><button type="button" class="code-copy" title="复制代码">复制</button></div><pre><code>${body}</code></pre></div>`;
+}
+
 export interface MarkdownHeading {
   id: string;
   level: number;
@@ -155,6 +195,8 @@ export function parseMarkdown(source: string): { html: string; headings: Markdow
   let paragraph: string[] = [];
   let list: "ul" | "ol" | null = null;
   let code = false;
+  let codeLang = "";
+  let codeLines: string[] = [];
   let quote = false;
   const flushParagraph = () => {
     if (paragraph.length) {
@@ -180,12 +222,20 @@ export function parseMarkdown(source: string): { html: string; headings: Markdow
       flushParagraph();
       closeList();
       closeQuote();
-      output.push(code ? "</code></pre>" : "<pre><code>");
-      code = !code;
+      if (code) {
+        output.push(renderCodeBlock(codeLang, codeLines));
+        code = false;
+        codeLines = [];
+        codeLang = "";
+      } else {
+        code = true;
+        codeLang = line.trim().replace(/^```/, "").trim();
+        codeLines = [];
+      }
       continue;
     }
     if (code) {
-      output.push(escapeHtml(line));
+      codeLines.push(line);
       continue;
     }
     const heading = /^(#{1,6})\s+(.+)$/.exec(line);
@@ -198,7 +248,7 @@ export function parseMarkdown(source: string): { html: string; headings: Markdow
       const count = usage.get(base) || 0;
       usage.set(base, count + 1);
       const id = count ? `${base}-${count + 1}` : base;
-      headings.push({ id, level: heading[1].length, text });
+      headings.push({ id, level: heading[1].length, text: plainHeadingText(text) });
       output.push(`<h${heading[1].length} id="${id}">${inlineMarkdown(text)}</h${heading[1].length}>`);
       continue;
     }
@@ -317,13 +367,51 @@ export function parseMarkdown(source: string): { html: string; headings: Markdow
   flushParagraph();
   closeList();
   closeQuote();
-  if (code) output.push("</code></pre>");
+  if (code) output.push(renderCodeBlock(codeLang, codeLines));
   return { html: output.join("\n"), headings };
 }
 
 export function MarkdownView({ source }: { source: string }) {
   const { html } = useMemo(() => parseMarkdown(source), [source]);
-  return <div className="prose" dangerouslySetInnerHTML={{ __html: html }} />;
+  const onClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    if (!target.classList.contains("code-copy")) return;
+    const block = target.closest(".code-block");
+    const code = block?.querySelector("code")?.textContent ?? "";
+    const done = () => {
+      target.textContent = "已复制";
+      window.setTimeout(() => {
+        if (target.isConnected) target.textContent = "复制";
+      }, 1600);
+    };
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(code).then(done).catch(() => fallbackCopy(code, done));
+    } else {
+      fallbackCopy(code, done);
+    }
+  };
+  return (
+    <div
+      className="prose"
+      dangerouslySetInnerHTML={{ __html: html }}
+      onClick={onClick}
+    />
+  );
+}
+
+function fallbackCopy(text: string, done: () => void) {
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.append(area);
+  area.select();
+  try {
+    document.execCommand("copy");
+    done();
+  } finally {
+    area.remove();
+  }
 }
 
 function wrapSelection(
