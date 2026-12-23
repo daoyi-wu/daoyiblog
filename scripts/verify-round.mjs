@@ -147,6 +147,23 @@ try {
   assert.ok(Math.abs(attachBox.y - coverBox.y) <= 3, `附件顶部 ${attachBox.y} 与封面顶部 ${coverBox.y} 不齐平`);
   pass(`需求 12 三者顶部齐平 OK（y=${coverBox.y.toFixed(1)}）`);
 
+  // 三栏间距：目录/附件与中间正文之间留出呼吸距离
+  const leftGap = coverBox.x - (tocBox.x + tocBox.width);
+  const rightGap = attachBox.x - (coverBox.x + coverBox.width);
+  assert.ok(leftGap >= 36 && rightGap >= 36, `三栏间距应 ≥36px，实际 ${leftGap.toFixed(1)} / ${rightGap.toFixed(1)}`);
+  pass(`三栏间距 OK（左 ${leftGap.toFixed(0)}px / 右 ${rightGap.toFixed(0)}px）`);
+
+  // 导出/引流提示词按钮仅管理员登录可见，访客阅读页不显示
+  const guestCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const guestPage = await guestCtx.newPage();
+  await guestPage.goto(`${base}/articles?item=round-verify-article`);
+  await guestPage.locator(".article-reading").waitFor({ timeout: 10000 });
+  assert.equal(await guestPage.getByRole("button", { name: "导出 .md" }).count(), 0, "访客不应看到导出按钮");
+  assert.equal(await guestPage.getByRole("button", { name: "引流提示词" }).count(), 0, "访客不应看到引流提示词按钮");
+  assert.ok(await page.getByRole("button", { name: "导出 .md" }).count(), "管理员应看到导出按钮");
+  await guestCtx.close();
+  pass("导出/提示词按钮仅管理员可见 OK");
+
   // 6：目录底边不越过页脚分栏线
   const footerBox = await page.locator(".site-footer").boundingBox();
   assert.ok(tocBox.y + tocBox.height <= footerBox.y - 15, `目录底边 ${tocBox.y + tocBox.height} 越过页脚分栏线 ${footerBox.y}`);

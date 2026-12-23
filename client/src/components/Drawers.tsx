@@ -242,7 +242,7 @@ function ContentBody({
   onEdit?: () => void;
   onEditArticle?: (articleId: string) => void;
 }) {
-  const { content, editing, notify } = useSite();
+  const { content, editing, auth, notify } = useSite();
   const { metrics } = useArticleMetrics();
   const [localSelected, setLocalSelected] = useState(id || ""),
     [filter, setFilter] = useState(
@@ -319,7 +319,7 @@ function ContentBody({
         {label}
       </button>
       <div className="reading-toolbar-actions">
-        {frozen && article && (
+        {frozen && article && auth?.authenticated && (
           <>
             <button
               type="button"
