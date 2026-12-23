@@ -91,18 +91,18 @@ try {
     };
     return {
       header: b(".site-header"),
+      brand: b(".brand"),
       nav: b(".site-header nav"),
-      navHome: b('.site-header nav a[href="/"]'),
       frozen: b(".reading-toolbar-frozen"),
       back: b(".reading-toolbar-frozen .back-link"),
       cssHeaderH: getComputedStyle(document.documentElement).getPropertyValue("--header-h").trim(),
     };
   });
-  assert.ok(boxes.frozen.y >= boxes.nav.bottom - 1, `冻结行 y=${boxes.frozen.y} 应位于导航底部 ${boxes.nav.bottom} 之下`);
-  assert.ok(boxes.back.y >= boxes.nav.bottom - 1, `返回按钮 y=${boxes.back.y} 不应压住导航`);
-  assert.ok(boxes.back.x + boxes.back.w <= boxes.navHome.x || boxes.back.y >= boxes.navHome.bottom - 1, "返回按钮不应与首页重叠");
+  assert.equal(boxes.nav, null, "移动端详情页不应显示全站主导航");
+  assert.ok(boxes.frozen.y >= boxes.header.bottom - 1, `冻结行 y=${boxes.frozen.y} 应位于头部 ${boxes.header.bottom} 之下`);
+  assert.ok(boxes.back.y >= boxes.header.bottom - 1, `返回按钮 y=${boxes.back.y} 不应压住头部`);
   assert.equal(boxes.cssHeaderH, `${boxes.header.h}px`, "--header-h 应同步真实头部高度");
-  pass("移动端顶部无重叠，冻结行跟随头部高度 OK");
+  pass("移动端详情页无主导航、顶部无重叠、冻结行跟随头部高度 OK");
 
   // 滚动后仍冻结且不压导航
   await mob.locator("#main").evaluate((el) => { el.scrollTop = 600; });
@@ -196,6 +196,14 @@ try {
   assert.ok(await admin.locator(".prose .math-inline .katex").count(), "阅读页应渲染行内 KaTeX");
   assert.ok(await admin.locator(".prose .math-block .katex").count(), "阅读页应渲染独立行 KaTeX");
   pass("阅读页公式渲染 OK");
+
+  assert.equal(await admin.locator(".site-header nav").count(), 0, "桌面端详情页不应显示主导航");
+  assert.ok(await admin.locator(".brand").isVisible(), "品牌应保留");
+  assert.ok(await admin.locator(".header-search-open").isVisible(), "搜索入口应保留");
+  await admin.locator(".reading-toolbar-frozen .back-link").click();
+  await admin.locator(".article-archive").waitFor();
+  assert.equal(await admin.locator(".site-header nav").count(), 1, "返回列表后主导航应恢复");
+  pass("桌面端详情页无主导航、返回列表后恢复 OK");
 
   assert.deepEqual(errors, [], `页面报错：${errors.join("; ")}`);
   console.log("ALL PASS");

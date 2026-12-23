@@ -357,23 +357,25 @@ export default function App() {
               <i>.</i>
             </span>
           </a>
-          <nav aria-label="主导航">
-            {(["home", ...Object.keys(sectionNames)] as Page[])
-              .filter((page) => page !== "friends")
-              .map((page) => (
-              <a
-                key={page}
-                href={pageUrl(page)}
-                className={route.page === page ? "active" : ""}
-                aria-current={route.page === page ? "page" : undefined}
-                onClick={(event) => route.follow(event, page)}
-              >
-                {page === "home"
-                  ? content.labels.nav.home
-                  : content.labels.nav[page]}
-              </a>
-            ))}
-          </nav>
+          {!route.id && (
+            <nav aria-label="主导航">
+              {(["home", ...Object.keys(sectionNames)] as Page[])
+                .filter((page) => page !== "friends")
+                .map((page) => (
+                  <a
+                    key={page}
+                    href={pageUrl(page)}
+                    className={route.page === page ? "active" : ""}
+                    aria-current={route.page === page ? "page" : undefined}
+                    onClick={(event) => route.follow(event, page)}
+                  >
+                    {page === "home"
+                      ? content.labels.nav.home
+                      : content.labels.nav[page]}
+                  </a>
+                ))}
+            </nav>
+          )}
           <div className="header-contact">
             {route.page === "home" || route.page === "friends" ? (
               <div className="header-search-spacer" aria-hidden="true" />
