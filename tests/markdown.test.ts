@@ -20,15 +20,42 @@ test("切换列表类型时正确闭合旧列表", () => {
   assert.match(html, /<ul>\s*<li>甲<\/li>\s*<\/ul>\s*<ol>\s*<li>乙<\/li>\s*<\/ol>/);
 });
 
-test("表格列宽按比例换算且单元格实体不双重转义", () => {
+test("表格列宽按最小列宽兜底后等比换算，单元格实体不双重转义", () => {
   const { html } = parseMarkdown(
-    '| <div style="width:55px">A &amp; B</div> | <div style="width:110px">C</div> |\n| --- | --- |\n| **甲** | 乙 |\n',
+    '| <div style="width:55px">A &amp; B</div> | <div style="width:170px">C</div> |\n| --- | --- |\n| **甲** | 乙 |\n',
   );
-  assert.match(html, /<col style="width:33\.33%" \/>/);
-  assert.match(html, /<col style="width:66\.67%" \/>/);
+  // 55px 低于最小列宽 80px，被抬到 80；170 保持 → 80:170
+  assert.match(html, /min-width:250px/);
+  assert.match(html, /<col style="width:32\.00%" \/>/);
+  assert.match(html, /<col style="width:68\.00%" \/>/);
   assert.match(html, /<th>A &amp; B<\/th>/);
   assert.match(html, /<td><strong>甲<\/strong><\/td>/);
   assert.doesNotMatch(html, /&lt;div/);
+});
+
+test("无列宽表格按列数 × 最小列宽兜底横向滚动", () => {
+  const { html } = parseMarkdown("| A | B | C |\n| --- | --- | --- |\n| 1 | 2 | 3 |\n");
+  assert.match(html, /min-width:240px/);
+  assert.doesNotMatch(html, /<colgroup>/);
+});
+
+test("表格单元格列宽与居中可共存", () => {
+  const { html } = parseMarkdown(
+    '| <div style="width:120px; text-align:center">表头</div> | 普通 |\n| --- | --- |\n| 内容 | 普通 |\n',
+  );
+  assert.match(html, /min-width:240px/);
+  assert.match(html, /<col style="width:50\.00%" \/>/);
+  assert.match(html, /<th style="text-align:center">表头<\/th>/);
+});
+
+test("标题 1-6 级都能解析并进入目录", () => {
+  const { html, headings } = parseMarkdown(
+    "# 一\n\n## 二\n\n### 三\n\n#### 四\n\n##### 五\n\n###### 六",
+  );
+  assert.deepEqual(headings.map((h) => h.level), [1, 2, 3, 4, 5, 6]);
+  assert.match(html, /<h4 id="四">四<\/h4>/);
+  assert.match(html, /<h5 id="五">五<\/h5>/);
+  assert.match(html, /<h6 id="六">六<\/h6>/);
 });
 
 test("标题仍会生成可用于目录的 id", () => {

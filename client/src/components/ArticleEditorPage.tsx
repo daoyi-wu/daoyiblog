@@ -415,7 +415,7 @@ export default function ArticleEditorPage({
             </nav>
           ) : (
             <p className="aep-outline-empty">
-              用工具栏的标题按钮（或 Ctrl+1）写标题后，这里会自动出现大纲。
+              用工具栏的标题按钮（或 Ctrl+Alt+1~6）写标题后，这里会自动出现大纲。
             </p>
           )}
         </aside>

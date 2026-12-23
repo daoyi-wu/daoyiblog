@@ -47,6 +47,9 @@ import {
   Heading1,
   Heading2,
   Heading3,
+  Heading4,
+  Heading5,
+  Heading6,
   Plus,
   Trash2,
   Rows3,
@@ -137,19 +140,30 @@ type DropTargetInfo = {
   self: boolean;
 };
 
-/** 单元格级对齐：正文用 <div style="text-align:center">…</div> 表达，与阅读页 parseTableCell 对称 */
+/** 表格列宽：最小列宽（px），编辑器拖拽与阅读页兜底共用同一口径 */
+const MIN_COL_WIDTH = 80;
+/** 单元格级对齐/列宽：正文用 <div style="width:120px; text-align:center">…</div> 表达，与阅读页 parseTableCell 对称 */
 const CELL_ALIGN_RE = /^<div\b[^>]*\bstyle\s*=\s*"([^"]*)"[^>]*>([\s\S]*?)<\/div>$/i;
-function markdownCellAlign(cell: any): { align: string | null; tokens: any[] } {
+function markdownCellMeta(cell: any): {
+  align: string | null;
+  width: number | null;
+  tokens: any[];
+} {
   const raw = String(cell.text ?? "").trim();
   const match = CELL_ALIGN_RE.exec(raw);
-  if (!match) return { align: null, tokens: cell.tokens ?? [] };
-  const found = /\btext-align\s*:\s*(left|center|right)\b/i.exec(match[1]);
+  if (!match) return { align: null, width: null, tokens: cell.tokens ?? [] };
+  const foundAlign = /\btext-align\s*:\s*(left|center|right)\b/i.exec(match[1]);
+  const foundWidth = /\bwidth\s*:\s*(\d+)\s*(?:px)?\b/i.exec(match[1]);
   const tokens = Array.isArray(cell.tokens) ? cell.tokens.slice() : [];
   const first = tokens[0];
   const last = tokens[tokens.length - 1];
   if (first?.type === "html" && /<div\b/i.test(String(first.raw ?? first.text ?? ""))) tokens.shift();
   if (last?.type === "html" && /<\/div>/i.test(String(last.raw ?? last.text ?? ""))) tokens.pop();
-  return { align: found ? found[1].toLowerCase() : null, tokens };
+  return {
+    align: foundAlign ? foundAlign[1].toLowerCase() : null,
+    width: foundWidth ? parseInt(foundWidth[1], 10) : null,
+    tokens,
+  };
 }
 function withCellAlign(Base: typeof TableCell | typeof TableHeader) {
   return Base.extend({
@@ -179,55 +193,109 @@ function withCellAlign(Base: typeof TableCell | typeof TableHeader) {
 }
 const AlignedTableCell = withCellAlign(TableCell);
 const AlignedTableHeader = withCellAlign(TableHeader);
+
 const AlignedTable = Table.extend({
   parseMarkdown: (token: any, h: any) => {
+    const headerMeta = (token.header ?? []).map((cell: any) =>
+      markdownCellMeta(cell),
+    );
+    const rawWidths: (number | null)[] = headerMeta.map((meta: any) => meta.width);
+    const hasAnyWidth = rawWidths.some((w) => typeof w === "number" && w > 0);
+    let columnWidths: (number | null)[] = rawWidths.map(() => null);
+    if (hasAnyWidth) {
+      const sized = rawWidths.filter((w): w is number => typeof w === "number" && w > 0);
+      const fallback = Math.max(
+        MIN_COL_WIDTH,
+        Math.round(sized.reduce((sum, w) => sum + w, 0) / sized.length),
+      );
+      columnWidths = rawWidths.map((w) =>
+        Math.max(MIN_COL_WIDTH, Math.round(w && w > 0 ? w : fallback)),
+      );
+    }
+    const cellAttrs = (align: string | null, width: number | null) => {
+      const attrs: Record<string, unknown> = {};
+      if (align) attrs.align = align;
+      if (width) attrs.colwidth = [width];
+      return attrs;
+    };
     const rows: any[] = [];
-    const headerCells = (token.header ?? []).map((cell: any) => {
-      const { align, tokens } = markdownCellAlign(cell);
-      return h.createNode("tableHeader", align ? { align } : {}, [
-        { type: "paragraph", content: h.parseInline(tokens) },
-      ]);
-    });
+    const headerCells = headerMeta.map((meta: any, index: number) =>
+      h.createNode(
+        "tableHeader",
+        cellAttrs(meta.align, columnWidths[index] ?? null),
+        [{ type: "paragraph", content: h.parseInline(meta.tokens) }],
+      ),
+    );
     if (headerCells.length) rows.push(h.createNode("tableRow", {}, headerCells));
     for (const row of token.rows ?? []) {
-      const bodyCells = row.map((cell: any) => {
-        const { align, tokens } = markdownCellAlign(cell);
-        return h.createNode("tableCell", align ? { align } : {}, [
-          { type: "paragraph", content: h.parseInline(tokens) },
-        ]);
+      const bodyCells = row.map((cell: any, index: number) => {
+        const meta = markdownCellMeta(cell);
+        return h.createNode(
+          "tableCell",
+          cellAttrs(meta.align, columnWidths[index] ?? null),
+          [{ type: "paragraph", content: h.parseInline(meta.tokens) }],
+        );
       });
       rows.push(h.createNode("tableRow", {}, bodyCells));
     }
     return h.createNode("table", {}, rows);
   },
   renderMarkdown: (node: any, h: any) => {
-    const rows: { text: string; align: string | null; isHeader: boolean }[][] = [];
+    const rows: {
+      text: string;
+      align: string | null;
+      isHeader: boolean;
+      colwidth: number | null;
+    }[][] = [];
     node.content.forEach((rowNode: any) => {
-      const cells: { text: string; align: string | null; isHeader: boolean }[] = [];
+      const cells: {
+        text: string;
+        align: string | null;
+        isHeader: boolean;
+        colwidth: number | null;
+      }[] = [];
       rowNode.content.forEach((cellNode: any) => {
         const raw = h
           .renderChildren(cellNode.content)
           .replace(/[ \t]*\r?\n[ \t]*/g, "<br>")
           .replace(/\|/g, "\\|")
           .trim();
+        const cw = cellNode.attrs?.colwidth;
+        const width =
+          Array.isArray(cw) && typeof cw[0] === "number" && cw[0] > 0
+            ? Math.max(MIN_COL_WIDTH, Math.round(cw[0]))
+            : null;
         cells.push({
           text: raw,
           align: cellNode.attrs?.align ?? null,
           isHeader: cellNode.type === "tableHeader",
+          colwidth: width,
         });
       });
       rows.push(cells);
     });
     const columnCount = rows.reduce((max, r) => Math.max(max, r.length), 0);
     if (!columnCount) return "";
-    const wrap = (cell: { text: string; align: string | null }) =>
-      cell.align
-        ? `<div style="text-align:${cell.align}">${cell.text}</div>`
+    // 列宽只写在表头单元格（阅读页只读表头）；表体保留 align
+    const headerRow = rows.find((r) => r.some((c) => c.isHeader)) ?? rows[0];
+    const columnWidths = Array.from({ length: columnCount }).map((_, i) =>
+      headerRow?.[i]?.colwidth ?? null,
+    );
+    const wrap = (
+      cell: { text: string; align: string | null; isHeader: boolean },
+      width: number | null,
+    ) => {
+      const styles: string[] = [];
+      if (width) styles.push(`width:${width}px`);
+      if (cell.align) styles.push(`text-align:${cell.align}`);
+      return styles.length
+        ? `<div style="${styles.join("; ")}">${cell.text}</div>`
         : cell.text;
+    };
     const colWidths = Array.from({ length: columnCount }).fill(0) as number[];
     rows.forEach((r) =>
       r.forEach((cell, i) => {
-        const len = wrap(cell).length;
+        const len = wrap(cell, columnWidths[i]).length;
         if (len > colWidths[i]) colWidths[i] = len;
         if (colWidths[i] < 3) colWidths[i] = 3;
       }),
@@ -236,14 +304,27 @@ const AlignedTable = Table.extend({
       s + " ".repeat(Math.max(0, w - s.length));
     const hasHeader = rows[0]?.some((c) => c.isHeader) ?? false;
     const headerTexts = Array.from({ length: columnCount }).map((_, i) =>
-      hasHeader ? wrap(rows[0][i] ?? { text: "", align: null }) : "",
+      hasHeader
+        ? wrap(
+            rows[0][i] ?? { text: "", align: null, isHeader: true },
+            columnWidths[i],
+          )
+        : "",
     );
     let out = "\n";
     out += `| ${headerTexts.map((t, i) => pad(t, colWidths[i])).join(" | ")} |\n`;
     out += `| ${colWidths.map((w) => "-".repeat(Math.max(3, w))).join(" | ")} |\n`;
     (hasHeader ? rows.slice(1) : rows).forEach((r) => {
       out += `| ${Array.from({ length: columnCount })
-        .map((_, i) => pad(wrap(r[i] ?? { text: "", align: null }), colWidths[i]))
+        .map((_, i) =>
+          pad(
+            wrap(
+              r[i] ?? { text: "", align: null, isHeader: false },
+              null,
+            ),
+            colWidths[i],
+          ),
+        )
         .join(" | ")} |\n`;
     });
     return out;
@@ -760,7 +841,10 @@ export default function TiptapEditorBox({
       Subscript,
       TaskList,
       TaskItem.configure({ nested: true }),
-      AlignedTable.configure({ resizable: true }),
+      AlignedTable.configure({
+        resizable: true,
+        cellMinWidth: MIN_COL_WIDTH,
+      }),
       TableRow,
       AlignedTableHeader,
       AlignedTableCell,
@@ -768,7 +852,7 @@ export default function TiptapEditorBox({
       ImageRowLayout,
       Placeholder.configure({
         placeholder:
-          "在这里写文章。输入 / 唤起命令，Ctrl+1 变一级标题，Ctrl+V 粘贴图片。",
+          "在这里写文章。输入 / 唤起命令，Ctrl+Alt+1~6 变标题，Ctrl+V 粘贴图片。",
       }),
       CharacterCount,
       Markdown,
@@ -972,10 +1056,35 @@ export default function TiptapEditorBox({
     editor.chain().focus().extendMarkRange("link").setLink({ href: url }).run();
   };
 
-  const headingLevel = [1, 2, 3].find((l) =>
+  const headingLevel = [1, 2, 3, 4, 5, 6].find((l) =>
     editor.isActive("heading", { level: l }),
   );
   const tableActive = editor.isActive("table");
+  const resetTableWidths = () => {
+    const { state, view } = editor;
+    const { $from } = state.selection;
+    let tableDepth = -1;
+    for (let depth = $from.depth; depth > 0; depth--) {
+      if ($from.node(depth).type.name === "table") {
+        tableDepth = depth;
+        break;
+      }
+    }
+    if (tableDepth < 0) return;
+    const start = $from.before(tableDepth);
+    const end = $from.after(tableDepth);
+    const tr = state.tr;
+    let changed = false;
+    state.doc.nodesBetween(start, end, (node, pos) => {
+      if (node.type.name !== "tableCell" && node.type.name !== "tableHeader")
+        return;
+      if (node.attrs.colwidth) {
+        tr.setNodeMarkup(pos, undefined, { ...node.attrs, colwidth: null });
+        changed = true;
+      }
+    });
+    if (changed) view.dispatch(tr);
+  };
   const imageSelected = editor.isActive("image");
   const imageInRow = imageSelected && selectionInImageRow(editor.state);
   const imageAlign = String(editor.getAttributes("image").align ?? "left");
@@ -1036,7 +1145,7 @@ export default function TiptapEditorBox({
             <span className="ttp-tb-text">正文</span>
           </ToolButton>
           <ToolButton
-            title="一级标题 (Ctrl+1)"
+            title="一级标题 (Ctrl+Alt+1)"
             active={headingLevel === 1}
             onClick={() =>
               editor.chain().focus().toggleHeading({ level: 1 }).run()
@@ -1045,7 +1154,7 @@ export default function TiptapEditorBox({
             <Heading1 size={17} />
           </ToolButton>
           <ToolButton
-            title="二级标题 (Ctrl+2)"
+            title="二级标题 (Ctrl+Alt+2)"
             active={headingLevel === 2}
             onClick={() =>
               editor.chain().focus().toggleHeading({ level: 2 }).run()
@@ -1054,13 +1163,40 @@ export default function TiptapEditorBox({
             <Heading2 size={17} />
           </ToolButton>
           <ToolButton
-            title="三级标题 (Ctrl+3)"
+            title="三级标题 (Ctrl+Alt+3)"
             active={headingLevel === 3}
             onClick={() =>
               editor.chain().focus().toggleHeading({ level: 3 }).run()
             }
           >
             <Heading3 size={17} />
+          </ToolButton>
+          <ToolButton
+            title="四级标题 (Ctrl+Alt+4)"
+            active={headingLevel === 4}
+            onClick={() =>
+              editor.chain().focus().toggleHeading({ level: 4 }).run()
+            }
+          >
+            <Heading4 size={17} />
+          </ToolButton>
+          <ToolButton
+            title="五级标题 (Ctrl+Alt+5)"
+            active={headingLevel === 5}
+            onClick={() =>
+              editor.chain().focus().toggleHeading({ level: 5 }).run()
+            }
+          >
+            <Heading5 size={17} />
+          </ToolButton>
+          <ToolButton
+            title="六级标题 (Ctrl+Alt+6)"
+            active={headingLevel === 6}
+            onClick={() =>
+              editor.chain().focus().toggleHeading({ level: 6 }).run()
+            }
+          >
+            <Heading6 size={17} />
           </ToolButton>
         </div>
         <div className="ttp-tb-group">
@@ -1195,6 +1331,9 @@ export default function TiptapEditorBox({
                 onClick={() => editor.chain().focus().deleteTable().run()}
               >
                 <Trash2 size={16} />
+              </ToolButton>
+              <ToolButton title="重置列宽（恢复自动布局）" onClick={resetTableWidths}>
+                <span className="ttp-tb-text">重置列宽</span>
               </ToolButton>
             </>
           )}

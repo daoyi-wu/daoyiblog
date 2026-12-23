@@ -129,6 +129,8 @@ function renderImageGrid(imageLines: string[]) {
     .join("");
 }
 
+// 与编辑器列宽拖拽同一口径：任一列按比例分到的宽度小于它时，表格改为实际宽度渲染并横向滚动
+const TABLE_MIN_COL_WIDTH = 80;
 function parseTableCell(
   raw: string,
 ): { html: string; width?: string; align?: string } {
@@ -411,22 +413,29 @@ export function parseMarkdown(source: string): { html: string; headings: Markdow
         cell.width ? parseFloat(cell.width) : 0,
       );
       const hasWidth = widths.some((value) => value > 0);
-      // 把单元格里写的像素宽度按比例换算成列宽百分比：既尊重写的宽窄关系，
-      // 又让表格铺满正文宽度，不至于缩成一条窄条。
+      // 列宽按 px 存储：各列不小于最小宽；容器够宽时按比例铺满，不够时靠 min-width 撑开 + 外层横向滚动
       const sized = widths.filter((value) => value > 0);
       const fallback = sized.length
-        ? sized.reduce((sum, value) => sum + value, 0) / sized.length
-        : 0;
-      const values = widths.map((value) => (value > 0 ? value : fallback));
+        ? Math.max(
+            TABLE_MIN_COL_WIDTH,
+            Math.round(sized.reduce((sum, value) => sum + value, 0) / sized.length),
+          )
+        : TABLE_MIN_COL_WIDTH;
+      const values = widths.map((value) =>
+        Math.max(TABLE_MIN_COL_WIDTH, Math.round(value > 0 ? value : fallback)),
+      );
       const total = values.reduce((sum, value) => sum + value, 0);
       const colgroup = hasWidth
-        ? `<colgroup>${header
+        ? `<colgroup>${values
             .map(
-              (_cell, index) =>
-                `<col style="width:${((values[index] / total) * 100).toFixed(2)}%" />`,
+              (value) =>
+                `<col style="width:${((value / total) * 100).toFixed(2)}%" />`,
             )
             .join("")}</colgroup>`
         : "";
+      const tableStyle = hasWidth
+        ? `table-layout:fixed;min-width:${total}px`
+        : `min-width:${headerCells.length * TABLE_MIN_COL_WIDTH}px`;
       const head = `<thead><tr>${header
         .map(
           (cell) =>
@@ -447,9 +456,7 @@ export function parseMarkdown(source: string): { html: string; headings: Markdow
             .join("")}</tbody>`
         : "";
       output.push(
-        `<div class="table-wrap"><table${
-          hasWidth ? ' style="table-layout:fixed"' : ""
-        }>${colgroup}${head}${body}</table></div>`,
+        `<div class="table-wrap"><table style="${tableStyle}">${colgroup}${head}${body}</table></div>`,
       );
       lineIndex = next - 1;
       continue;
