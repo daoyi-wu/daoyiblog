@@ -76,6 +76,17 @@ test("代码块渲染成带语言标签/复制/行号的卡片，且顶部无空
   assert.match(html, /<button type="button" class="code-copy" title="复制代码">复制<\/button>/);
   assert.match(html, /<span class="code-line">/);
   assert.match(html, /<code><span class="code-line">/); // 开头紧跟代码行，无前导换行
-  assert.match(html, /class="c-comment"/);
+  assert.match(html, /class="hljs-comment"/);
+  assert.match(html, /class="hljs-keyword"/);
   assert.doesNotMatch(html, /&lt;pre&gt;/);
+});
+
+test("表格单元格可独立居中，不影响同一行其它单元格", () => {
+  const { html } = parseMarkdown(
+    '| <div style="text-align:center">表头</div> | 普通 |\n| --- | --- |\n| <div style="text-align:center">内容</div> | 普通 |',
+  );
+  assert.match(html, /<th style="text-align:center">表头<\/th>/);
+  assert.match(html, /<th>普通<\/th>/);
+  assert.match(html, /<td style="text-align:center">内容<\/td>/);
+  assert.match(html, /<td>普通<\/td>/);
 });

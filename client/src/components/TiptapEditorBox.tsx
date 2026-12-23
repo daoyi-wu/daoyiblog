@@ -6,6 +6,7 @@ import { NodeSelection, Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type { Node as ProseMirrorNode, Slice } from "@tiptap/pm/model";
 import { StarterKit } from "@tiptap/starter-kit";
+import { CodeBlock } from "@tiptap/extension-code-block";
 import { Markdown } from "@tiptap/markdown";
 import { Underline } from "@tiptap/extension-underline";
 import { Link } from "@tiptap/extension-link";
@@ -53,6 +54,11 @@ import {
 } from "lucide-react";
 import { request } from "../api";
 import { mediaUrl } from "../../../shared/model";
+import {
+  CODE_LANGUAGES,
+  codeHighlightRanges,
+  normalizeCodeLang,
+} from "../codeHighlight";
 
 type Props = {
   initialValue: string;
@@ -130,6 +136,214 @@ type DropTargetInfo = {
   blocked: boolean;
   self: boolean;
 };
+
+/** 单元格级对齐：正文用 <div style="text-align:center">…</div> 表达，与阅读页 parseTableCell 对称 */
+const CELL_ALIGN_RE = /^<div\b[^>]*\bstyle\s*=\s*"([^"]*)"[^>]*>([\s\S]*?)<\/div>$/i;
+function markdownCellAlign(cell: any): { align: string | null; tokens: any[] } {
+  const raw = String(cell.text ?? "").trim();
+  const match = CELL_ALIGN_RE.exec(raw);
+  if (!match) return { align: null, tokens: cell.tokens ?? [] };
+  const found = /\btext-align\s*:\s*(left|center|right)\b/i.exec(match[1]);
+  const tokens = Array.isArray(cell.tokens) ? cell.tokens.slice() : [];
+  const first = tokens[0];
+  const last = tokens[tokens.length - 1];
+  if (first?.type === "html" && /<div\b/i.test(String(first.raw ?? first.text ?? ""))) tokens.shift();
+  if (last?.type === "html" && /<\/div>/i.test(String(last.raw ?? last.text ?? ""))) tokens.pop();
+  return { align: found ? found[1].toLowerCase() : null, tokens };
+}
+function withCellAlign(Base: typeof TableCell | typeof TableHeader) {
+  return Base.extend({
+    addAttributes() {
+      return {
+        ...this.parent?.(),
+        align: {
+          default: null,
+          parseHTML: (element: HTMLElement) => {
+            const value = (
+              element.style.textAlign ||
+              element.getAttribute("align") ||
+              ""
+            )
+              .trim()
+              .toLowerCase();
+            return ["left", "center", "right"].includes(value) ? value : null;
+          },
+          renderHTML: (attributes: Record<string, unknown>) =>
+            attributes.align
+              ? { style: `text-align: ${attributes.align}` }
+              : {},
+        },
+      };
+    },
+  });
+}
+const AlignedTableCell = withCellAlign(TableCell);
+const AlignedTableHeader = withCellAlign(TableHeader);
+const AlignedTable = Table.extend({
+  parseMarkdown: (token: any, h: any) => {
+    const rows: any[] = [];
+    const headerCells = (token.header ?? []).map((cell: any) => {
+      const { align, tokens } = markdownCellAlign(cell);
+      return h.createNode("tableHeader", align ? { align } : {}, [
+        { type: "paragraph", content: h.parseInline(tokens) },
+      ]);
+    });
+    if (headerCells.length) rows.push(h.createNode("tableRow", {}, headerCells));
+    for (const row of token.rows ?? []) {
+      const bodyCells = row.map((cell: any) => {
+        const { align, tokens } = markdownCellAlign(cell);
+        return h.createNode("tableCell", align ? { align } : {}, [
+          { type: "paragraph", content: h.parseInline(tokens) },
+        ]);
+      });
+      rows.push(h.createNode("tableRow", {}, bodyCells));
+    }
+    return h.createNode("table", {}, rows);
+  },
+  renderMarkdown: (node: any, h: any) => {
+    const rows: { text: string; align: string | null; isHeader: boolean }[][] = [];
+    node.content.forEach((rowNode: any) => {
+      const cells: { text: string; align: string | null; isHeader: boolean }[] = [];
+      rowNode.content.forEach((cellNode: any) => {
+        const raw = h
+          .renderChildren(cellNode.content)
+          .replace(/[ \t]*\r?\n[ \t]*/g, "<br>")
+          .replace(/\|/g, "\\|")
+          .trim();
+        cells.push({
+          text: raw,
+          align: cellNode.attrs?.align ?? null,
+          isHeader: cellNode.type === "tableHeader",
+        });
+      });
+      rows.push(cells);
+    });
+    const columnCount = rows.reduce((max, r) => Math.max(max, r.length), 0);
+    if (!columnCount) return "";
+    const wrap = (cell: { text: string; align: string | null }) =>
+      cell.align
+        ? `<div style="text-align:${cell.align}">${cell.text}</div>`
+        : cell.text;
+    const colWidths = Array.from({ length: columnCount }).fill(0) as number[];
+    rows.forEach((r) =>
+      r.forEach((cell, i) => {
+        const len = wrap(cell).length;
+        if (len > colWidths[i]) colWidths[i] = len;
+        if (colWidths[i] < 3) colWidths[i] = 3;
+      }),
+    );
+    const pad = (s: string, w: number) =>
+      s + " ".repeat(Math.max(0, w - s.length));
+    const hasHeader = rows[0]?.some((c) => c.isHeader) ?? false;
+    const headerTexts = Array.from({ length: columnCount }).map((_, i) =>
+      hasHeader ? wrap(rows[0][i] ?? { text: "", align: null }) : "",
+    );
+    let out = "\n";
+    out += `| ${headerTexts.map((t, i) => pad(t, colWidths[i])).join(" | ")} |\n`;
+    out += `| ${colWidths.map((w) => "-".repeat(Math.max(3, w))).join(" | ")} |\n`;
+    (hasHeader ? rows.slice(1) : rows).forEach((r) => {
+      out += `| ${Array.from({ length: columnCount })
+        .map((_, i) => pad(wrap(r[i] ?? { text: "", align: null }), colWidths[i]))
+        .join(" | ")} |\n`;
+    });
+    return out;
+  },
+});
+
+/** 代码块：右上角语言入口（下拉 + 直接输入），正文由 Decoration 做语法高亮 */
+function buildCodeDecorations(doc: ProseMirrorNode) {
+  const decos: Decoration[] = [];
+  doc.descendants((node, pos) => {
+    if (node.type.name !== "codeBlock") return;
+    const code = node.textContent;
+    if (!code) return;
+    for (const range of codeHighlightRanges(code, node.attrs.language)) {
+      decos.push(
+        Decoration.inline(pos + 1 + range.from, pos + 1 + range.to, {
+          class: range.className,
+        }),
+      );
+    }
+  });
+  return DecorationSet.create(doc, decos);
+}
+const codeHighlightKey = new PluginKey<DecorationSet>("codeHighlight");
+const CodeHighlight = Extension.create({
+  name: "codeHighlight",
+  addProseMirrorPlugins() {
+    return [
+      new Plugin<DecorationSet>({
+        key: codeHighlightKey,
+        state: {
+          init: (_, { doc }) => buildCodeDecorations(doc),
+          apply: (tr, value) =>
+            tr.docChanged
+              ? buildCodeDecorations(tr.doc)
+              : value.map(tr.mapping, tr.doc),
+        },
+        props: {
+          decorations: (state) => codeHighlightKey.getState(state),
+        },
+      }),
+    ];
+  },
+});
+type LangControlStorage = {
+  open: (pos: number, lang: string, rect: DOMRect) => void;
+};
+const CodeBlockLangControl = Extension.create<LangControlStorage>({
+  name: "codeBlockLangControl",
+  addStorage() {
+    return { open: () => {} };
+  },
+});
+const CodeBlockView = CodeBlock.extend({
+  addNodeView() {
+    return ({ node, editor, getPos }) => {
+      const wrapper = document.createElement("div");
+      wrapper.className = "ttp-code-block";
+      const head = document.createElement("div");
+      head.className = "ttp-code-head";
+      const label = document.createElement("button");
+      label.type = "button";
+      label.className = "ttp-code-lang-btn";
+      let currentLanguage = String(node.attrs.language || "");
+      label.addEventListener("mousedown", (e) => e.preventDefault());
+      label.addEventListener("click", () => {
+        const pos = typeof getPos === "function" ? getPos() : undefined;
+        if (typeof pos === "number") {
+          (editor.storage as unknown as { codeBlockLangControl: LangControlStorage })
+            .codeBlockLangControl.open(
+              pos,
+              currentLanguage,
+              label.getBoundingClientRect(),
+            );
+        }
+      });
+      head.append(label);
+      const pre = document.createElement("pre");
+      const code = document.createElement("code");
+      pre.appendChild(code);
+      wrapper.append(head, pre);
+      const syncLabel = (current: ProseMirrorNode) => {
+        const lang = String(current.attrs.language || "");
+        currentLanguage = lang;
+        label.textContent = lang || "选择语言";
+        label.classList.toggle("is-set", Boolean(lang));
+      };
+      syncLabel(node);
+      return {
+        dom: wrapper,
+        contentDOM: code,
+        stopEvent: (event) => head.contains(event.target as Node),
+        update: (updated: ProseMirrorNode) => {
+          syncLabel(updated);
+          return true;
+        },
+      };
+    };
+  },
+});
 
 /** 从节点 decoration 属性里读出分栏参数（由 ImageRowLayout 插件挂上） */
 function readGridDecorations(decorations: readonly Decoration[]) {
@@ -534,7 +748,10 @@ export default function TiptapEditorBox({
 
   const editor = useEditor({
     extensions: [
-      StarterKit.configure({ underline: false, link: false }),
+      StarterKit.configure({ underline: false, link: false, codeBlock: false }),
+      CodeBlockView,
+      CodeBlockLangControl,
+      CodeHighlight,
       Underline,
       Link.configure({ openOnClick: false, autolink: true }),
       TextAlign.configure({ types: ["heading", "paragraph"] }),
@@ -543,10 +760,10 @@ export default function TiptapEditorBox({
       Subscript,
       TaskList,
       TaskItem.configure({ nested: true }),
-      Table.configure({ resizable: true }),
+      AlignedTable.configure({ resizable: true }),
       TableRow,
-      TableHeader,
-      TableCell,
+      AlignedTableHeader,
+      AlignedTableCell,
       AlignedImage,
       ImageRowLayout,
       Placeholder.configure({
@@ -657,6 +874,44 @@ export default function TiptapEditorBox({
     },
   });
 
+  const [langPop, setLangPop] = useState<{
+    pos: number;
+    lang: string;
+    top: number;
+    left: number;
+  } | null>(null);
+  useEffect(() => {
+    if (!editor) return;
+    (editor.storage as unknown as { codeBlockLangControl: LangControlStorage })
+      .codeBlockLangControl.open = (pos, lang, rect) => {
+        setLangPop({
+          pos,
+          lang,
+          top: rect.bottom + 6,
+          left: Math.min(rect.left, window.innerWidth - 236),
+        });
+      };
+    const close = (event: MouseEvent) => {
+      const target = event.target as HTMLElement;
+      if (!target.closest(".ttp-code-lang-pop, .ttp-code-lang-btn"))
+        setLangPop(null);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [editor]);
+  const applyCodeLanguage = (value: string) => {
+    if (!langPop || !editor) return;
+    editor
+      .chain()
+      .focus()
+      .setNodeSelection(langPop.pos)
+      .updateAttributes("codeBlock", {
+        language: normalizeCodeLang(value) || null,
+      })
+      .run();
+    setLangPop(null);
+  };
+
   // 大纲 + 字数：随文档变化刷新。
   useEffect(() => {
     if (!editor) return;
@@ -736,8 +991,24 @@ export default function TiptapEditorBox({
       .updateAttributes("image", { width: null, height: null, align: "left" })
       .run();
   };
-  const codeSelected = editor.isActive("codeBlock");
-  const codeLanguage = String(editor.getAttributes("codeBlock").language ?? "");
+  const inTableCell =
+    editor.isActive("tableCell") || editor.isActive("tableHeader");
+  const alignActive = (value: string) =>
+    editor.isActive({ textAlign: value }) ||
+    editor.isActive("tableCell", { align: value }) ||
+    editor.isActive("tableHeader", { align: value });
+  const applyAlign = (value: string) => {
+    if (inTableCell) {
+      editor
+        .chain()
+        .focus()
+        .updateAttributes("tableCell", { align: value })
+        .updateAttributes("tableHeader", { align: value })
+        .run();
+    } else {
+      editor.chain().focus().setTextAlign(value).run();
+    }
+  };
 
   return (
     <div className="ttp-editor">
@@ -969,45 +1240,26 @@ export default function TiptapEditorBox({
         <div className="ttp-tb-group">
           <ToolButton
             title="左对齐"
-            active={editor.isActive({ textAlign: "left" })}
-            onClick={() => editor.chain().focus().setTextAlign("left").run()}
+            active={alignActive("left")}
+            onClick={() => applyAlign("left")}
           >
             <AlignLeft size={16} />
           </ToolButton>
           <ToolButton
             title="居中"
-            active={editor.isActive({ textAlign: "center" })}
-            onClick={() => editor.chain().focus().setTextAlign("center").run()}
+            active={alignActive("center")}
+            onClick={() => applyAlign("center")}
           >
             <AlignCenter size={16} />
           </ToolButton>
           <ToolButton
             title="右对齐"
-            active={editor.isActive({ textAlign: "right" })}
-            onClick={() => editor.chain().focus().setTextAlign("right").run()}
+            active={alignActive("right")}
+            onClick={() => applyAlign("right")}
           >
             <AlignRight size={16} />
           </ToolButton>
         </div>
-        {codeSelected && (
-          <div className="ttp-tb-group ttp-code-lang">
-            <span>代码语言</span>
-            <input
-              value={codeLanguage}
-              placeholder="如 bash、python"
-              aria-label="代码语言，显示在代码块左上角"
-              onChange={(e) =>
-                editor
-                  .chain()
-                  .focus()
-                  .updateAttributes("codeBlock", {
-                    language: e.target.value.trim() || null,
-                  })
-                  .run()
-              }
-            />
-          </div>
-        )}
       </div>
 
       <BubbleMenu editor={editor} className="ttp-bubble">
@@ -1052,6 +1304,35 @@ export default function TiptapEditorBox({
           把图片拖到另一张图上即可并排分栏（最多 4 栏）· 单图可拖右下角缩放 · Ctrl+V 粘贴图片
         </span>
       </div>
+      {langPop && (
+        <div
+          className="ttp-code-lang-pop"
+          style={{ position: "fixed", top: langPop.top, left: langPop.left }}
+        >
+          <input
+            autoFocus
+            aria-label="代码语言"
+            placeholder="直接输入语言，如 python"
+            defaultValue={langPop.lang}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                applyCodeLanguage(event.currentTarget.value);
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                setLangPop(null);
+              }
+            }}
+          />
+          <div className="ttp-code-lang-options">
+            {CODE_LANGUAGES.map((lang) => (
+              <button key={lang} type="button" onClick={() => applyCodeLanguage(lang)}>
+                {lang}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

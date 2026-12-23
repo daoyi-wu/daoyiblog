@@ -19,6 +19,7 @@ import {
 import { request } from "../api";
 import { useSite } from "../store";
 import { mediaUrl } from "../../../shared/model";
+import { highlightCodeHtml } from "../codeHighlight";
 interface ArticleMetrics {
   likes: Record<string, number>;
   comments: Record<string, number>;
@@ -100,7 +101,7 @@ function decodeEntities(value: string) {
     .replace(/&amp;/g, "&");
 }
 
-// 表格单元格：支持用 <div style="width:55px">…</div> 指定该列宽度（单元格里会显示内部文字）
+// 表格单元格：支持用 <div style="width:55px; text-align:center">…</div> 指定列宽和单元格对齐
 const IMAGE_LINE = /^\s*!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)\s*$/;
 
 /** 一行是否单独是一张图片（不含其它文字） */
@@ -128,22 +129,29 @@ function renderImageGrid(imageLines: string[]) {
     .join("");
 }
 
-function parseTableCell(raw: string): { html: string; width?: string } {
+function parseTableCell(
+  raw: string,
+): { html: string; width?: string; align?: string } {
   let text = raw.trim();
   let width: string | undefined;
+  let align: string | undefined;
   const decoded = decodeEntities(text).trim();
   const wrapped =
-    /^<div\b[^>]*\bwidth\s*:\s*(\d+)\s*(?:px)?[^>]*>([\s\S]*?)<\/div>$/i.exec(
+    /^<div\b[^>]*\bstyle\s*=\s*"([^"]*)"[^>]*>([\s\S]*?)<\/div>$/i.exec(
       decoded,
     );
   if (wrapped) {
-    width = `${wrapped[1]}px`;
+    const style = wrapped[1];
+    const widthMatch = /\bwidth\s*:\s*(\d+)\s*(?:px)?/i.exec(style);
+    const alignMatch = /\btext-align\s*:\s*(left|center|right)\b/i.exec(style);
+    if (widthMatch) width = `${widthMatch[1]}px`;
+    if (alignMatch) align = alignMatch[1].toLowerCase();
     text = wrapped[2].trim();
   } else {
     // 先还原 &lt;/&amp; 等实体，再交给 inlineMarkdown 统一转义，避免双重转义
     text = decoded;
   }
-  return { html: inlineMarkdown(text), width };
+  return { html: inlineMarkdown(text), width, align };
 }
 
 function splitTableRow(line: string): string[] {
@@ -184,33 +192,49 @@ function plainHeadingText(value: string) {
 }
 
 /** 极简语法高亮：先按 token 切分，再逐段转义，避免 XSS 与 span 嵌套 */
-function highlightCodeLine(line: string) {
-  // 注释需排除 URL 里的 //（前面是冒号）
-  const tokenRe =
-    /(#.*$|(?<!:)\/\/.*$|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\b(?:def|class|return|import|from|if|else|elif|for|while|in|not|and|or|True|False|None|null|true|false|const|let|var|function|async|await|new|echo|curl|sh|npm|node|python|sudo|apt|export|print|lambda|try|except|with|as|pass|break|continue|SELECT|FROM|WHERE|INSERT|UPDATE|DELETE)\b|\b\d+(?:\.\d+)?\b)/g;
-  let html = "";
+/** 把高亮后的 HTML 按行切开，跨行 token 在每行的首尾正确闭合/重开 */
+function wrapHighlightedLines(html: string) {
+  const tagRe = /<span\b[^>]*>|<\/span>/g;
+  const lines: string[] = [];
+  const stack: string[] = [];
+  let current = "";
   let last = 0;
-  for (const match of line.matchAll(tokenRe)) {
-    const index = match.index ?? 0;
-    html += escapeHtml(line.slice(last, index));
-    const token = match[0];
-    let cls = "c-keyword";
-    if (/^#|^\/\//.test(token)) cls = "c-comment";
-    else if (/^["']/.test(token)) cls = "c-string";
-    else if (/^\d/.test(token)) cls = "c-number";
-    html += `<span class="${cls}">${escapeHtml(token)}</span>`;
-    last = index + token.length;
+  const append = (text: string) => {
+    const pieces = text.split("\n");
+    for (let i = 0; i < pieces.length; i++) {
+      if (i > 0) {
+        current += stack
+          .map(() => "</span>")
+          .reverse()
+          .join("");
+        lines.push(`<span class="code-line">${current}</span>`);
+        current = stack.join("");
+      }
+      current += pieces[i];
+    }
+  };
+  let match: RegExpExecArray | null;
+  while ((match = tagRe.exec(html))) {
+    append(html.slice(last, match.index));
+    if (match[0] === "</span>") stack.pop();
+    else stack.push(match[0]);
+    current += match[0];
+    last = tagRe.lastIndex;
   }
-  html += escapeHtml(line.slice(last));
-  return html;
+  append(html.slice(last));
+  current += stack
+    .map(() => "</span>")
+    .reverse()
+    .join("");
+  lines.push(`<span class="code-line">${current}</span>`);
+  return lines.join("");
 }
 
-/** 渲染成带语言标签、复制按钮和行号的代码卡片 */
+/** 渲染成带语言标签、语法高亮、复制按钮和行号的代码卡片 */
 function renderCodeBlock(lang: string, lines: string[]) {
   const label = lang || "code";
-  const body = lines
-    .map((line) => `<span class="code-line">${highlightCodeLine(line)}</span>`)
-    .join("");
+  const highlighted = highlightCodeHtml(lines.join("\n"), lang);
+  const body = wrapHighlightedLines(highlighted);
   return `<div class="code-block"><div class="code-head"><span class="code-lang">${escapeHtml(label)}</span><button type="button" class="code-copy" title="复制代码">复制</button></div><pre><code>${body}</code></pre></div>`;
 }
 
@@ -404,17 +428,20 @@ export function parseMarkdown(source: string): { html: string; headings: Markdow
             .join("")}</colgroup>`
         : "";
       const head = `<thead><tr>${header
-        .map((cell) => `<th>${cell.html}</th>`)
+        .map(
+          (cell) =>
+            `<th${cell.align ? ` style="text-align:${cell.align}"` : ""}>${cell.html}</th>`,
+        )
         .join("")}</tr></thead>`;
       const body = rows.length
         ? `<tbody>${rows
             .map(
               (row) =>
                 `<tr>${headerCells
-                  .map(
-                    (_cell, index) =>
-                      `<td>${parseTableCell(row[index] ?? "").html}</td>`,
-                  )
+                  .map((_cell, index) => {
+                    const parsed = parseTableCell(row[index] ?? "");
+                    return `<td${parsed.align ? ` style="text-align:${parsed.align}"` : ""}>${parsed.html}</td>`;
+                  })
                   .join("")}</tr>`,
             )
             .join("")}</tbody>`

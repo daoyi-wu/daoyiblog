@@ -98,8 +98,12 @@ export default function App() {
     ),
     [login, setLogin] = useState(location.pathname === "/login"),
     [headerSearch, setHeaderSearch] = useState(false),
-    [headerQuery, setHeaderQuery] = useState("");
+    [headerQuery, setHeaderQuery] = useState(""),
+    [articleSearchQuery, setArticleSearchQuery] = useState(""),
+    [articleHits, setArticleHits] = useState<HTMLElement[]>([]),
+    [articleHitIndex, setArticleHitIndex] = useState(0);
   const route = usePageNavigation();
+  const readingArticle = route.page === "articles" && Boolean(route.id);
   const [inbox, setInbox] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -183,11 +187,92 @@ export default function App() {
     if (Object.hasOwn(sectionNames, kind)) route.navigate(kind as Section, id);
     else setPanel({ kind, id });
   };
+  const clearArticleHighlight = () => {
+    const host = document.querySelector<HTMLElement>(".article-reading .prose");
+    if (host) {
+      host.querySelectorAll("mark.article-search-hit").forEach((mark) => {
+        const parent = mark.parentNode;
+        if (!parent) return;
+        while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
+        parent.removeChild(mark);
+      });
+      host.normalize();
+    }
+    setArticleHits([]);
+    setArticleHitIndex(0);
+  };
+  const runArticleSearch = (query: string) => {
+    clearArticleHighlight();
+    const host = document.querySelector<HTMLElement>(".article-reading .prose");
+    if (!query || !host) return;
+    const lower = query.toLowerCase();
+    const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) =>
+        node.nodeValue &&
+        node.nodeValue.trim() &&
+        !node.parentElement?.closest("mark, code, pre")
+          ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_REJECT,
+    });
+    const nodes: Text[] = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+    const marks: HTMLElement[] = [];
+    for (const node of nodes) {
+      const text = node.nodeValue || "";
+      const lowerText = text.toLowerCase();
+      const ranges: [number, number][] = [];
+      let pos = 0;
+      while (pos < text.length) {
+        const idx = lowerText.indexOf(lower, pos);
+        if (idx < 0) break;
+        ranges.push([idx, idx + query.length]);
+        pos = idx + Math.max(1, query.length);
+      }
+      for (const [start, end] of ranges.reverse()) {
+        const range = document.createRange();
+        range.setStart(node, start);
+        range.setEnd(node, end);
+        const mark = document.createElement("mark");
+        mark.className = "article-search-hit";
+        try {
+          range.surroundContents(mark);
+          marks.push(mark);
+        } catch {
+          // 跨越节点边界时跳过，避免破坏正文结构
+        }
+      }
+    }
+    setArticleHits(marks);
+    if (marks.length) {
+      setArticleHitIndex(0);
+      marks[0].scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  };
+  const jumpArticleHit = (delta: number) => {
+    if (!articleHits.length) return;
+    const next =
+      (articleHitIndex + delta + articleHits.length) % articleHits.length;
+    setArticleHitIndex(next);
+    articleHits[next].scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+  useEffect(() => {
+    if (!readingArticle) {
+      clearArticleHighlight();
+      setArticleSearchQuery("");
+      setHeaderQuery("");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readingArticle, route.id]);
   const actions = { open, edit: setEditor };
   const submitHeaderSearch = (event: React.FormEvent) => {
     event.preventDefault();
     if (route.page === "home" || route.page === "friends") return;
     const query = headerQuery.trim();
+    if (readingArticle) {
+      setArticleSearchQuery(query);
+      runArticleSearch(query);
+      return;
+    }
     history.replaceState(null, "", pageUrl(route.page, undefined, query));
     route.navigate(route.page, undefined, query);
     if (!query) setHeaderSearch(false);
@@ -195,10 +280,20 @@ export default function App() {
   const clearHeaderSearch = () => {
     if (route.page === "home" || route.page === "friends") return;
     setHeaderQuery("");
+    if (readingArticle) {
+      setArticleSearchQuery("");
+      clearArticleHighlight();
+      return;
+    }
     history.replaceState(null, "", pageUrl(route.page));
     route.navigate(route.page);
     setHeaderSearch(false);
   };
+  const searchLabel = readingArticle
+    ? "在本文搜索"
+    : route.page === "home"
+      ? ""
+      : `搜索${sectionNames[route.page]}`;
   if (!content)
     return (
       <div className="loading-page">
@@ -277,8 +372,8 @@ export default function App() {
                       onKeyDown={(event) => {
                         if (event.key === "Escape") clearHeaderSearch();
                       }}
-                      placeholder={`搜索${sectionNames[route.page]}`}
-                      aria-label={`搜索${sectionNames[route.page]}`}
+                      placeholder={searchLabel}
+                      aria-label={searchLabel}
                       onBlur={() => {
                         if (!headerQuery.trim()) clearHeaderSearch();
                       }}
@@ -286,6 +381,29 @@ export default function App() {
                     <button type="submit" aria-label="搜索">
                       <Search size={15} />
                     </button>
+                    {readingArticle && articleSearchQuery && (
+                      <span className="header-search-hits">
+                        <small>
+                          {articleHits.length
+                            ? `${articleHitIndex + 1}/${articleHits.length}`
+                            : "0/0"}
+                        </small>
+                        <button
+                          type="button"
+                          aria-label="上一个命中"
+                          onClick={() => jumpArticleHit(-1)}
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="下一个命中"
+                          onClick={() => jumpArticleHit(1)}
+                        >
+                          ↓
+                        </button>
+                      </span>
+                    )}
                   </>
                 ) : (
                   <button

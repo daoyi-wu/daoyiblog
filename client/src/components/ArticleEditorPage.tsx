@@ -8,9 +8,12 @@ import {
   SlidersHorizontal,
   Eye,
   X,
+  FileDown,
+  Copy,
 } from "lucide-react";
 import { useSite } from "../store";
 import { request } from "../api";
+import { buildPromoPrompt, downloadArticleMarkdown } from "../articleExport";
 import { mediaUrl, type Article } from "../../../shared/model";
 import {
   articleDateFromLocal,
@@ -348,6 +351,25 @@ export default function ArticleEditorPage({
             title="新建一篇文章"
           >
             <Plus size={16} /> 写新文章
+          </button>
+          <button
+            className="aep-tb-btn"
+            onClick={() => downloadArticleMarkdown(selected)}
+            title="导出为标准 Markdown 文件"
+          >
+            <FileDown size={16} /> 导出 .md
+          </button>
+          <button
+            className="aep-tb-btn"
+            onClick={() => {
+              void navigator.clipboard
+                .writeText(buildPromoPrompt(selected))
+                .then(() => notify("引流提示词已复制，可粘贴给其他 AI。"))
+                .catch(() => notify("复制失败，请检查浏览器剪贴板权限。"));
+            }}
+            title="复制一段提示词，让其他 AI 写出小红书图文与公众号提示词"
+          >
+            <Copy size={16} /> 引流提示词
           </button>
           <button
             className="aep-tb-btn"

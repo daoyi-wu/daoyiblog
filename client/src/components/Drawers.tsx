@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowUpRight, Paperclip, Download } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Paperclip, Download, FileDown, Copy } from "lucide-react";
 import { useSite } from "../store";
 import { mediaUrl } from "../../../shared/model";
+import { buildPromoPrompt, downloadArticleMarkdown } from "../articleExport";
 import { Dialog, SafeImage, Empty, Cat, EditButton } from "./Common";
 import type { Panel } from "./HomeCards";
 import { sectionKeys, type Section } from "../navigation";
@@ -241,7 +242,7 @@ function ContentBody({
   onEdit?: () => void;
   onEditArticle?: (articleId: string) => void;
 }) {
-  const { content, editing } = useSite();
+  const { content, editing, notify } = useSite();
   const { metrics } = useArticleMetrics();
   const [localSelected, setLocalSelected] = useState(id || ""),
     [filter, setFilter] = useState(
@@ -249,7 +250,8 @@ function ContentBody({
     ),
     [query, setQuery] = useState(articleQuery || ""),
     [category, setCategory] = useState("全部"),
-    [tag, setTag] = useState("全部");
+    [tag, setTag] = useState("全部"),
+    [inlineAttachOpen, setInlineAttachOpen] = useState(false);
   const selected = onSelect ? id || "" : localSelected;
   const setSelected = onSelect || setLocalSelected;
   useEffect(() => {
@@ -310,13 +312,38 @@ function ContentBody({
   const project = content!.projects.find((p) => p.id === selected);
   const collection = content!.collections.find((c) => c.id === selected);
   const DetailHeading = onSelect ? "h1" : "h3";
-  const detailToolbar = (label: string, onBack: () => void) => (
-    <div className="reading-toolbar">
+  const detailToolbar = (label: string, onBack: () => void, frozen = false) => (
+    <div className={`reading-toolbar${frozen ? " reading-toolbar-frozen" : ""}`}>
       <button className="text-button back-link" onClick={onBack}>
         <ArrowLeft size={16} />
         {label}
       </button>
       <div className="reading-toolbar-actions">
+        {frozen && article && (
+          <>
+            <button
+              type="button"
+              className="text-button reading-toolbar-btn"
+              title="导出为标准 Markdown 文件"
+              onClick={() => downloadArticleMarkdown(article)}
+            >
+              <FileDown size={14} /> 导出 .md
+            </button>
+            <button
+              type="button"
+              className="text-button reading-toolbar-btn"
+              title="复制一段提示词，让其他 AI 写出小红书图文与公众号提示词"
+              onClick={() => {
+                void navigator.clipboard
+                  .writeText(buildPromoPrompt(article))
+                  .then(() => notify("引流提示词已复制，可粘贴给其他 AI。"))
+                  .catch(() => notify("复制失败，请检查浏览器剪贴板权限。"));
+              }}
+            >
+              <Copy size={14} /> 引流提示词
+            </button>
+          </>
+        )}
         {onEdit && (
           <EditButton
             onClick={() => {
@@ -340,58 +367,47 @@ function ContentBody({
   );
   return (
     <>
-      {article && <ArticleToc headings={articleMarkdown.headings} />}
-      {article && (
-        <aside className="article-attachments" aria-label="文章附件">
-          <div className="article-attachments-head">
-            <Paperclip size={14} />
-            <strong>附件下载</strong>
-            <small>{article.attachments?.length || 0}</small>
-          </div>
-          <div className="article-attachments-list">
-            {(article.attachments || []).map((item) => (
-              <a
-                key={item.id}
-                className="article-attachment-item"
-                href={`/api/media/${encodeURIComponent(item.id)}?download=1`}
-                download
-              >
-                <span className="article-attachment-name" title={item.name}>
-                  {item.name}
-                </span>
-                <small>{(item.size / 1024 / 1024).toFixed(1)} MB</small>
-                <Download size={14} />
-              </a>
-            ))}
-          </div>
-          {!(article.attachments || []).length && (
-            <p className="article-attachments-empty">暂无附件</p>
-          )}
-        </aside>
-      )}
-      {panel === "friends" && <Friends />}
-      {panel === "photos" && (
-        <Album
-          id={selected}
-          photos={visiblePhotos}
-          onSelect={setSelected}
-          onEdit={onEdit}
-          fullPage={Boolean(onSelect)}
-        />
-      )}
-      {panel === "articles" &&
-        (article ? (
-          <article
-            className={`reading-view article-reading${article.coverId ? "" : " text-only"}`}
-          >
-            {detailToolbar(readingLabels.articleBack, () => setSelected(""))}
-            {article.coverId && (
-              <SafeImage
-                className="reading-cover"
-                src={mediaUrl(article.coverId)}
-                alt={article.title}
-              />
-            )}
+      {panel === "articles" && article ? (
+        <>
+          {detailToolbar(readingLabels.articleBack, () => setSelected(""), true)}
+          <div className="article-reading-grid">
+            <ArticleToc headings={articleMarkdown.headings} />
+            <aside className="article-attachments" aria-label="文章附件">
+              <div className="article-attachments-head">
+                <Paperclip size={14} />
+                <strong>附件下载</strong>
+                <small>{article.attachments?.length || 0}</small>
+              </div>
+              <div className="article-attachments-list">
+                {(article.attachments || []).map((item) => (
+                  <a
+                    key={item.id}
+                    className="article-attachment-item"
+                    href={`/api/media/${encodeURIComponent(item.id)}?download=1`}
+                    download
+                  >
+                    <span className="article-attachment-name" title={item.name}>
+                      {item.name}
+                    </span>
+                    <small>{(item.size / 1024 / 1024).toFixed(1)} MB</small>
+                    <Download size={14} />
+                  </a>
+                ))}
+              </div>
+              {!(article.attachments || []).length && (
+                <p className="article-attachments-empty">暂无附件</p>
+              )}
+            </aside>
+            <article
+              className={`reading-view article-reading${article.coverId ? "" : " text-only"}`}
+            >
+              {article.coverId && (
+                <SafeImage
+                  className="reading-cover"
+                  src={mediaUrl(article.coverId)}
+                  alt={article.title}
+                />
+              )}
             <ArticleTime
               date={article.date}
               timeZone={content!.location.timeZone}
@@ -431,11 +447,44 @@ function ContentBody({
               </div>
             )}
             <MarkdownView source={article.body} />
+            {(article.attachments?.length ?? 0) > 0 && (
+              <div className="article-attachments-inline">
+                <button
+                  type="button"
+                  className="article-inline-download-btn"
+                  aria-expanded={inlineAttachOpen}
+                  onClick={() => setInlineAttachOpen((open) => !open)}
+                >
+                  <Download size={14} />
+                  <span>下载附件（{article.attachments!.length}）</span>
+                  <small>{inlineAttachOpen ? "收起" : "展开"}</small>
+                </button>
+                {inlineAttachOpen && (
+                  <div className="article-inline-download-list">
+                    {article.attachments!.map((item) => (
+                      <a
+                        key={item.id}
+                        href={`/api/media/${encodeURIComponent(item.id)}?download=1`}
+                        download
+                      >
+                        <span className="article-attachment-name" title={item.name}>
+                          {item.name}
+                        </span>
+                        <small>{(item.size / 1024 / 1024).toFixed(1)} MB</small>
+                        <Download size={13} />
+                      </a>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             <ArticleExtras article={article} />
-          </article>
-        ) : (
-          <>
-            <div className="article-archive">
+            </article>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="article-archive">
               <aside className="article-side-column article-nav-column" aria-label="文章导航">
                 <section className="article-author-card">
                   <div className="article-author-profile">
@@ -607,7 +656,17 @@ function ContentBody({
               </aside>
             </div>
           </>
-        ))}
+      )}
+      {panel === "friends" && <Friends />}
+      {panel === "photos" && (
+        <Album
+          id={selected}
+          photos={visiblePhotos}
+          onSelect={setSelected}
+          onEdit={onEdit}
+          fullPage={Boolean(onSelect)}
+        />
+      )}
       {panel === "projects" &&
         (project ? (
           <article className="reading-view">
