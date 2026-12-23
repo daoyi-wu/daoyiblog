@@ -20,6 +20,7 @@ import { request } from "../api";
 import { useSite } from "../store";
 import { mediaUrl } from "../../../shared/model";
 import { highlightCodeHtml } from "../codeHighlight";
+import { normalizeTextColor } from "../textColors";
 interface ArticleMetrics {
   likes: Record<string, number>;
   comments: Record<string, number>;
@@ -69,8 +70,20 @@ function inlineMarkdown(value: string) {
     /\\\[([^\]]+?)\\\]\(\[(https?:\/\/[^\s)\]]+)\)\]\((https?:\/\/[^\s)]+)\)/g,
     (_m, text: string, _inner: string, url: string) => `[${text}](${url})`,
   );
+  // 编辑器文字颜色导出为 <span style="color:#hex">…</span>；先占位保护再统一转义，白名单外的颜色当普通文本
+  const colorSpans: string[] = [];
+  const protectedText = normalized.replace(
+    /<span\s+style\s*=\s*"color\s*:\s*(#[0-9a-fA-F]{6}|rgb\([^)]*\))"\s*>([\s\S]*?)<\/span>/g,
+    (whole, rawColor: string, inner: string) => {
+      const color = normalizeTextColor(rawColor);
+      if (!color) return whole;
+      colorSpans.push(color);
+      const index = colorSpans.length - 1;
+      return `\uE100${index}\uE101${inner}\uE102${index}\uE103`;
+    },
+  );
   const codeSpans: string[] = [];
-  return escapeHtml(normalized)
+  return escapeHtml(protectedText)
     .replace(
       /!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;([^&]*)&quot;)?\)/g,
       (_match, alt: string, src: string, title?: string) => {
@@ -97,6 +110,12 @@ function inlineMarkdown(value: string) {
     .replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>")
     // 编辑器的高亮（Tiptap Highlight）导出为 ==文字==，阅读页对应 <mark>
     .replace(/==(.+?)==/g, "<mark>$1</mark>")
+    .replace(
+      /\uE100(\d+)\uE101/g,
+      (_match, index: string) =>
+        `<span style="color:${colorSpans[Number(index)] ?? ""}">`,
+    )
+    .replace(/\uE102\d+\uE103/g, "</span>")
     .replace(
       /\uE000(\d+)\uE001/g,
       (_match, index: string) => codeSpans[Number(index)] ?? "",

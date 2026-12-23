@@ -56,6 +56,21 @@ test("高亮 ==文字== 在阅读页渲染为 mark，行内代码里的 == 不�
   assert.match(html, /x === y/);
 });
 
+test("高亮与加粗可双向叠加", () => {
+  const { html } = parseMarkdown("==**重点**== 和 **==加粗高亮==**");
+  assert.match(html, /<mark><strong>重点<\/strong><\/mark>/);
+  assert.match(html, /<strong><mark>加粗高亮<\/mark><\/strong>/);
+});
+
+test("阅读页解析白名单内的文字颜色 span，非标准色不生效", () => {
+  const { html } = parseMarkdown(
+    '正常 <span style="color:#4a6b12">深绿文字</span> 与 <span style="color:#ff00ff">非标准色</span> 与 <span style="color:#4a6b12">==**叠加**==</span>',
+  );
+  assert.match(html, /<span style="color:#4a6b12">深绿文字<\/span>/);
+  assert.doesNotMatch(html, /<span style="color:#ff00ff">/);
+  assert.match(html, /<span style="color:#4a6b12"><mark><strong>叠加<\/strong><\/mark><\/span>/);
+});
+
 test("标题 1-6 级都能解析并进入目录", () => {
   const { html, headings } = parseMarkdown(
     "# 一\n\n## 二\n\n### 三\n\n#### 四\n\n##### 五\n\n###### 六",

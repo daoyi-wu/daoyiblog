@@ -7,6 +7,8 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type { Node as ProseMirrorNode, Slice } from "@tiptap/pm/model";
 import { StarterKit } from "@tiptap/starter-kit";
 import { CodeBlock } from "@tiptap/extension-code-block";
+import { TextStyle } from "@tiptap/extension-text-style";
+import { Color } from "@tiptap/extension-color";
 import { Markdown } from "@tiptap/markdown";
 import { Underline } from "@tiptap/extension-underline";
 import { Link } from "@tiptap/extension-link";
@@ -50,6 +52,7 @@ import {
   Heading4,
   Heading5,
   Heading6,
+  Palette,
   Plus,
   Trash2,
   Rows3,
@@ -62,6 +65,7 @@ import {
   codeHighlightRanges,
   normalizeCodeLang,
 } from "../codeHighlight";
+import { normalizeTextColor, TEXT_COLORS } from "../textColors";
 
 type Props = {
   initialValue: string;
@@ -139,6 +143,15 @@ type DropTargetInfo = {
   blocked: boolean;
   self: boolean;
 };
+
+/** 文字颜色：textStyle mark 携带 color，Markdown 里写成 <span style="color:#hex">…</span> */
+const ColoredTextStyle = TextStyle.extend({
+  renderMarkdown: (node: any, h: any) => {
+    const color = normalizeTextColor(node.attrs?.color);
+    if (!color) return h.renderChildren(node);
+    return `<span style="color:${color}">${h.renderChildren(node)}</span>`;
+  },
+});
 
 /** 表格列宽：最小列宽（px），编辑器拖拽与阅读页兜底共用同一口径 */
 const MIN_COL_WIDTH = 80;
@@ -771,17 +784,19 @@ function ToolButton({
   title,
   onClick,
   children,
+  className,
 }: {
   active?: boolean;
   disabled?: boolean;
   title: string;
   onClick: () => void;
   children: React.ReactNode;
+  className?: string;
 }) {
   return (
     <button
       type="button"
-      className={`ttp-tb${active ? " active" : ""}`}
+      className={`ttp-tb${active ? " active" : ""}${className ? ` ${className}` : ""}`}
       title={title}
       disabled={disabled}
       onMouseDown={(e) => e.preventDefault()}
@@ -836,6 +851,8 @@ export default function TiptapEditorBox({
       Underline,
       Link.configure({ openOnClick: false, autolink: true }),
       TextAlign.configure({ types: ["heading", "paragraph"] }),
+      ColoredTextStyle,
+      Color,
       Highlight,
       Superscript,
       Subscript,
@@ -964,6 +981,17 @@ export default function TiptapEditorBox({
     top: number;
     left: number;
   } | null>(null);
+  const [colorPop, setColorPop] = useState<{
+    top: number;
+    left: number;
+  } | null>(null);
+  const [spellcheck, setSpellcheck] = useState(() => {
+    try {
+      return window.localStorage.getItem("daoyiblog:spellcheck") === "true";
+    } catch {
+      return false;
+    }
+  });
   useEffect(() => {
     if (!editor) return;
     (editor.storage as unknown as { codeBlockLangControl: LangControlStorage })
@@ -979,10 +1007,20 @@ export default function TiptapEditorBox({
       const target = event.target as HTMLElement;
       if (!target.closest(".ttp-code-lang-pop, .ttp-code-lang-btn"))
         setLangPop(null);
+      if (!target.closest(".ttp-color-pop, .ttp-color-btn")) setColorPop(null);
     };
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, [editor]);
+  useEffect(() => {
+    if (!editor) return;
+    editor.view.dom.setAttribute("spellcheck", spellcheck ? "true" : "false");
+    try {
+      window.localStorage.setItem("daoyiblog:spellcheck", String(spellcheck));
+    } catch {
+      // localStorage 不可用时只影响记忆
+    }
+  }, [editor, spellcheck]);
   const applyCodeLanguage = (value: string) => {
     if (!langPop || !editor) return;
     editor
@@ -994,6 +1032,24 @@ export default function TiptapEditorBox({
       })
       .run();
     setLangPop(null);
+  };
+  const currentTextColor = String(
+    editor?.getAttributes("textStyle").color ?? "",
+  ).toLowerCase();
+  const applyTextColor = (value: string | null) => {
+    if (!editor) return;
+    if (value) editor.chain().focus().setColor(value).run();
+    else editor.chain().focus().unsetColor().run();
+    setColorPop(null);
+  };
+  const openColorPop = (anchor: HTMLElement | null) => {
+    const rect = anchor?.getBoundingClientRect();
+    setColorPop({
+      top: rect ? rect.bottom + 6 : 120,
+      left: rect
+        ? Math.max(8, Math.min(rect.left - 90, window.innerWidth - 260))
+        : 120,
+    });
   };
 
   // 大纲 + 字数：随文档变化刷新。
@@ -1236,6 +1292,16 @@ export default function TiptapEditorBox({
             <Highlighter size={16} />
           </ToolButton>
           <ToolButton
+            title="字体颜色"
+            className="ttp-color-btn"
+            active={Boolean(currentTextColor)}
+            onClick={() =>
+              openColorPop(document.querySelector<HTMLElement>(".ttp-color-btn"))
+            }
+          >
+            <Palette size={16} />
+          </ToolButton>
+          <ToolButton
             title="行内代码"
             active={editor.isActive("code")}
             onClick={() => editor.chain().focus().toggleCode().run()}
@@ -1439,10 +1505,45 @@ export default function TiptapEditorBox({
 
       <div className="ttp-statusbar">
         <span>{chars} 字</span>
-        <span className="ttp-status-hint">
-          把图片拖到另一张图上即可并排分栏（最多 4 栏）· 单图可拖右下角缩放 · Ctrl+V 粘贴图片
-        </span>
+        <div className="ttp-status-right">
+          <span className="ttp-status-hint">
+            把图片拖到另一张图上即可并排分栏（最多 4 栏）· 单图可拖右下角缩放 · Ctrl+V 粘贴图片
+          </span>
+          <button
+            type="button"
+            className={`ttp-spell-toggle${spellcheck ? " active" : ""}`}
+            onClick={() => setSpellcheck((value) => !value)}
+            title="拼写检查开关（浏览器红色波浪线）"
+            aria-pressed={spellcheck}
+          >
+            拼写检查：{spellcheck ? "开" : "关"}
+          </button>
+        </div>
       </div>
+      {colorPop && (
+        <div
+          className="ttp-color-pop"
+          style={{ position: "fixed", top: colorPop.top, left: colorPop.left }}
+        >
+          {TEXT_COLORS.map((item) => {
+            const active = item.value
+              ? currentTextColor === item.value.toLowerCase()
+              : !currentTextColor;
+            return (
+              <button
+                key={item.name}
+                type="button"
+                title={item.name}
+                className={`ttp-color-swatch${active ? " active" : ""}`}
+                onClick={() => applyTextColor(item.value)}
+              >
+                <i style={{ color: item.value ?? "#20221e" }}>A</i>
+                <span>{item.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       {langPop && (
         <div
           className="ttp-code-lang-pop"

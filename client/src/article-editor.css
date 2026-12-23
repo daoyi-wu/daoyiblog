@@ -393,12 +393,16 @@
   color: #4e5969;
   border-radius: 0 6px 6px 0;
 }
-.ttp-prose code {
-  background: #f2f3f5;
-  color: #d03050;
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-size: 0.9em;
+/* 行内代码：与阅读页 .prose :not(pre) > code 同一套样式（淡黄绿底 + 深绿加粗字 + 浅绿边框） */
+.ttp-prose :not(pre) > code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.88em;
+  padding: 2px 7px;
+  border: 1px solid #d8e6a8;
+  border-radius: 5px;
+  background: #f2f8dc;
+  color: #4a6b12;
+  font-weight: 600;
 }
 .ttp-prose pre {
   background: #1f2329;
@@ -412,10 +416,13 @@
   color: inherit;
   padding: 0;
 }
+/* 高亮：与阅读页一致（黄底、黑字、直角、字号略大，粗体由加粗决定） */
 .ttp-prose mark {
-  background: #fef3c7;
-  padding: 1px 2px;
-  border-radius: 2px;
+  background: #ffe066;
+  color: #1a1a1a;
+  padding: 1px 4px;
+  border-radius: 0;
+  font-size: 1.06em;
 }
 .ttp-prose a {
   color: #165dff;
@@ -1099,3 +1106,71 @@
   line-height: 1;
 }
 .aep-attach-item button:hover { color: #d14343; background: #fdecec; }
+
+/* 状态栏右侧：拼写检查开关 */
+.ttp-status-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.ttp-spell-toggle {
+  flex: none;
+  padding: 2px 9px;
+  border: 1px solid #dcdfe6;
+  border-radius: 999px;
+  background: #fff;
+  color: #6b7280;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.ttp-spell-toggle:hover {
+  border-color: #c9cdd4;
+  color: #4e5969;
+}
+.ttp-spell-toggle.active {
+  color: #4a6b12;
+  border-color: #cfe0a0;
+  background: #f6fbe8;
+}
+/* 字体颜色标准色板（2 行 × 6 格） */
+.ttp-color-pop {
+  z-index: 60;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  width: 300px;
+  padding: 8px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12);
+}
+.ttp-color-swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 2px 5px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+}
+.ttp-color-swatch i {
+  font-style: normal;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1;
+}
+.ttp-color-swatch span {
+  font-size: 10px;
+  color: #6b7280;
+  white-space: nowrap;
+}
+.ttp-color-swatch:hover {
+  background: #f3f4f6;
+}
+.ttp-color-swatch.active {
+  border-color: #84ad2f;
+  background: #f6fbe8;
+}

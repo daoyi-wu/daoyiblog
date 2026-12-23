@@ -2327,16 +2327,13 @@ img.project-cover {
   border-radius: 2px;
   padding: 0 1px;
 }
-/* 阅读页高亮（编辑器 Highlight 导出的 ==文字== → <mark>）：酒红字 + 站点柔和底色 */
+/* 阅读页高亮（编辑器 Highlight 导出的 ==文字== → <mark>）：黄底、黑字、直角、字号略大，粗体随编辑器 */
 .prose mark:not(.article-search-hit) {
-  background: var(--theme-soft, #f0f1ea);
-  color: #8f2f43;
+  background: #ffe066;
+  color: #1a1a1a;
   padding: 1px 4px;
-  border-radius: 3px;
-  font-weight: 500;
-}
-:root[data-theme="midnight"] .prose mark:not(.article-search-hit) {
-  color: #e8909f;
+  border-radius: 0;
+  font-size: 1.06em;
 }
 .article-archive {
   display: grid;
