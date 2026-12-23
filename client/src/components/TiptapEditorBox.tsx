@@ -9,6 +9,7 @@ import { StarterKit } from "@tiptap/starter-kit";
 import { CodeBlock } from "@tiptap/extension-code-block";
 import { TextStyle } from "@tiptap/extension-text-style";
 import { Color } from "@tiptap/extension-color";
+import { InlineMath, BlockMath } from "@tiptap/extension-mathematics";
 import { Markdown } from "@tiptap/markdown";
 import { Underline } from "@tiptap/extension-underline";
 import { Link } from "@tiptap/extension-link";
@@ -66,6 +67,7 @@ import {
   normalizeCodeLang,
 } from "../codeHighlight";
 import { normalizeTextColor, TEXT_COLORS } from "../textColors";
+import { fixLegacyLinks } from "../markdownFix";
 
 type Props = {
   initialValue: string;
@@ -143,6 +145,26 @@ type DropTargetInfo = {
   blocked: boolean;
   self: boolean;
 };
+
+/** 独立行公式：官方 BlockMath 的 markdownTokenizer 只支持单行 $$...$$，这里补上多行写法 */
+const BlogBlockMath = BlockMath.extend({
+  markdownTokenizer: {
+    name: "blockMath",
+    level: "block",
+    start: (src: string) => src.indexOf("$$"),
+    tokenize: (src: string) => {
+      const single = /^\$\$([^$]+)\$\$/.exec(src);
+      if (single) {
+        return { type: "blockMath", raw: single[0], latex: single[1].trim() };
+      }
+      const multi = /^\$\$\s*\n([\s\S]*?)\n\$\$/.exec(src);
+      if (multi) {
+        return { type: "blockMath", raw: multi[0], latex: multi[1].trim() };
+      }
+      return undefined;
+    },
+  },
+});
 
 /** 文字颜色：textStyle mark 携带 color，Markdown 里写成 <span style="color:#hex">…</span> */
 const ColoredTextStyle = TextStyle.extend({
@@ -854,6 +876,12 @@ export default function TiptapEditorBox({
       ColoredTextStyle,
       Color,
       Highlight,
+      InlineMath.configure({
+        katexOptions: { throwOnError: false, displayMode: false, strict: false },
+      }),
+      BlogBlockMath.configure({
+        katexOptions: { throwOnError: false, displayMode: true, strict: false },
+      }),
       Superscript,
       Subscript,
       TaskList,
@@ -875,7 +903,7 @@ export default function TiptapEditorBox({
       Markdown,
     ],
     contentType: "markdown",
-    content: initialValue,
+    content: fixLegacyLinks(initialValue),
     editorProps: {
       attributes: { class: "ttp-prose" },
       handlePaste: (_view, event) => {
@@ -1307,6 +1335,40 @@ export default function TiptapEditorBox({
             onClick={() => editor.chain().focus().toggleCode().run()}
           >
             <Code size={16} />
+          </ToolButton>
+          <ToolButton
+            title="插入行内公式（$...$）"
+            onClick={() => {
+              const latex = window.prompt("行内公式（LaTeX）", "a+b=c");
+              if (latex?.trim())
+                editor
+                  .chain()
+                  .focus()
+                  .insertContent({
+                    type: "inlineMath",
+                    attrs: { latex: latex.trim() },
+                  })
+                  .run();
+            }}
+          >
+            <span className="ttp-tb-text">行内公式</span>
+          </ToolButton>
+          <ToolButton
+            title="插入独立行公式（$$...$$）"
+            onClick={() => {
+              const latex = window.prompt("独立行公式（LaTeX，可多行）", "a+b=c");
+              if (latex?.trim())
+                editor
+                  .chain()
+                  .focus()
+                  .insertContent({
+                    type: "blockMath",
+                    attrs: { latex: latex.trim() },
+                  })
+                  .run();
+            }}
+          >
+            <span className="ttp-tb-text">独立公式</span>
           </ToolButton>
           <ToolButton
             title="链接"

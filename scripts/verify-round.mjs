@@ -121,7 +121,7 @@ try {
   await page.locator(".article-reading").waitFor({ timeout: 10000 });
   await delay(400);
 
-  // 8：返回行冻结 + 半透明磨砂底
+  // 8：返回行冻结 + 透明无底色（后续迭代去掉磨砂底，保留冻结与功能）
   const toolbarBox = await page.locator(".reading-toolbar-frozen").boundingBox();
   assert.ok(toolbarBox, "冻结返回行应存在");
   assert.ok(Math.abs(toolbarBox.y - 68) <= 2, `冻结行应在 header 下方，实际 y=${toolbarBox.y}`);
@@ -129,13 +129,16 @@ try {
   await delay(300);
   const toolbarAfter = await page.locator(".reading-toolbar-frozen").boundingBox();
   assert.ok(toolbarAfter && Math.abs(toolbarAfter.y - 68) <= 2, "滚动后返回行仍应冻结");
-  const backdrop = await page.locator(".reading-toolbar-frozen").evaluate((el) =>
-    getComputedStyle(el).backdropFilter,
-  );
-  assert.match(backdrop, /blur/, "冻结行应有磨砂模糊");
+  const barStyle = await page.locator(".reading-toolbar-frozen").evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { backdrop: s.backdropFilter, bg: s.backgroundColor, border: s.borderBottomWidth };
+  });
+  assert.equal(barStyle.backdrop, "none", "冻结行应无模糊");
+  assert.match(barStyle.bg, /rgba\(0, 0, 0, 0\)|transparent/);
+  assert.equal(barStyle.border, "0px");
   await page.locator("#main").evaluate((el) => { el.scrollTop = 0; });
   await delay(300);
-  pass("需求 8 返回行冻结 + 半透明磨砂底 OK");
+  pass("需求 8 返回行冻结 + 透明无底色 OK");
 
   // 12：目录顶部、封面顶部、附件顶部齐平
   const tocBox = await page.locator(".article-toc").boundingBox();

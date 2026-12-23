@@ -1796,7 +1796,7 @@ img.project-cover {
   gap: 16px;
   margin-bottom: 22px;
 }
-/* 文章阅读页：返回行冻结在顶部，半透明磨砂底 */
+/* 文章阅读页：返回行冻结在顶部，透明无底色，与站点 UI 保持一致 */
 .reading-toolbar.reading-toolbar-frozen {
   position: fixed;
   top: 68px;
@@ -1806,10 +1806,6 @@ img.project-cover {
   height: 52px;
   margin-bottom: 0;
   padding: 0 clamp(10px, 2.4vw, 46px);
-  background: color-mix(in srgb, var(--card) 78%, transparent);
-  -webkit-backdrop-filter: blur(12px) saturate(1.2);
-  backdrop-filter: blur(12px) saturate(1.2);
-  border-bottom: 1px solid color-mix(in srgb, var(--theme-line, #ddded5) 45%, transparent);
 }
 .reading-toolbar > .back-link {
   display: flex;
@@ -1956,6 +1952,26 @@ img.project-cover {
   border-radius: 0 6px 6px 0;
   background: var(--theme-soft, #f0f1ea);
   color: var(--theme-muted, #717c62);
+}
+/* 公式：延续站点柔和配色与留白，行内贴合正文、独立行不加深色卡片或显眼边框 */
+.prose .math-inline {
+  color: inherit;
+  white-space: nowrap;
+}
+.prose .math-inline .katex {
+  font-size: 1.02em;
+}
+.prose .math-block {
+  margin: 18px 0;
+  padding: 14px 18px;
+  border-radius: 8px;
+  background: var(--theme-soft, #f0f1ea);
+  color: var(--theme-prose, #545c4a);
+  overflow-x: auto;
+  text-align: center;
+}
+.prose .math-block .katex-display {
+  margin: 0;
 }
 .prose hr {
   margin: 20px 0;

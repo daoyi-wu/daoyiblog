@@ -20,7 +20,9 @@ import { request } from "../api";
 import { useSite } from "../store";
 import { mediaUrl } from "../../../shared/model";
 import { highlightCodeHtml } from "../codeHighlight";
+import { fixLegacyLinks } from "../markdownFix";
 import { normalizeTextColor } from "../textColors";
+import { renderMathHtml } from "../mathRender";
 interface ArticleMetrics {
   likes: Record<string, number>;
   comments: Record<string, number>;
@@ -64,12 +66,7 @@ function imageMeta(title: string | undefined) {
 }
 
 function inlineMarkdown(value: string) {
-  // 修复旧编辑器粘贴链接时产生的坏格式：\[文字\]([url) ](url) → [文字](url)
-  // 实际坏格式形如 \[MagPie\]([http://usemagpie.ai)](http://usemagpie.ai)
-  const normalized = value.replace(
-    /\\\[([^\]]+?)\\\]\(\[(https?:\/\/[^\s)\]]+)\)\]\((https?:\/\/[^\s)]+)\)/g,
-    (_m, text: string, _inner: string, url: string) => `[${text}](${url})`,
-  );
+  const normalized = fixLegacyLinks(value);
   // 编辑器文字颜色导出为 <span style="color:#hex">…</span>；先占位保护再统一转义，白名单外的颜色当普通文本
   const colorSpans: string[] = [];
   const protectedText = normalized.replace(
@@ -83,6 +80,7 @@ function inlineMarkdown(value: string) {
     },
   );
   const codeSpans: string[] = [];
+  const mathSpans: string[] = [];
   return escapeHtml(protectedText)
     .replace(
       /!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;([^&]*)&quot;)?\)/g,
@@ -106,6 +104,13 @@ function inlineMarkdown(value: string) {
       codeSpans.push(`<code>${code}</code>`);
       return `\uE000${codeSpans.length - 1}\uE001`;
     })
+    // 行内公式 $...$：在加粗/斜体/高亮之前换成占位符，避免 LaTeX 里的 * _ 被误解析
+    .replace(/(?<!\$)\$([^$\n]+)\$(?!\$)/g, (_match, tex: string) => {
+      mathSpans.push(
+        `<span class="math-inline">${renderMathHtml(tex.trim(), false)}</span>`,
+      );
+      return `\uE200${mathSpans.length - 1}\uE201`;
+    })
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>")
     // 编辑器的高亮（Tiptap Highlight）导出为 ==文字==，阅读页对应 <mark>
@@ -119,6 +124,10 @@ function inlineMarkdown(value: string) {
     .replace(
       /\uE000(\d+)\uE001/g,
       (_match, index: string) => codeSpans[Number(index)] ?? "",
+    )
+    .replace(
+      /\uE200(\d+)\uE201/g,
+      (_match, index: string) => mathSpans[Number(index)] ?? "",
     );
 }
 
@@ -325,6 +334,46 @@ export function parseMarkdown(source: string): { html: string; headings: Markdow
     }
     if (code) {
       codeLines.push(line);
+      continue;
+    }
+    // 独立行公式：$$ a+b=c $$ 或跨多行 $$
+    if (/^\s*\$\$/.test(line)) {
+      flushParagraph();
+      closeList();
+      closeQuote();
+      const trimmed = line.trim();
+      const single = /^\$\$([^$]*)\$\$\s*$/.exec(trimmed);
+      if (single) {
+        output.push(
+          `<div class="math-block">${renderMathHtml(single[1].trim(), true)}</div>`,
+        );
+        lineIndex++;
+      } else {
+        const tex: string[] = [trimmed.replace(/^\$\$/, "")];
+        let next = lineIndex + 1;
+        let closed = false;
+        for (; next < lines.length; next++) {
+          const candidate = lines[next];
+          if (!candidate.trim()) break;
+          if (/^\s*\$\$\s*$/.test(candidate)) {
+            closed = true;
+            next++;
+            break;
+          }
+          const tail = /\$\$\s*$/.exec(candidate);
+          if (tail) {
+            tex.push(candidate.slice(0, tail.index));
+            closed = true;
+            next++;
+            break;
+          }
+          tex.push(candidate);
+        }
+        output.push(
+          `<div class="math-block">${renderMathHtml(tex.join("\n").trim(), true)}</div>`,
+        );
+        lineIndex = closed ? next : next - 1;
+      }
       continue;
     }
     // 连续图片行 → 按实际张数等宽分栏（2–4 栏；超过 4 张折行）；单张仍走普通段落
@@ -731,7 +780,6 @@ export function ArticleToc({ headings }: { headings: MarkdownHeading[] }) {
     <nav className="article-toc" aria-label="文章目录">
       <div className="article-toc-head">
         <strong>{tocLabels?.tocTitle || "目录"}</strong>
-        <small>{headings.length} {tocLabels?.tocCount || "节"}</small>
       </div>
       <div className="article-toc-list">
         {headings.map((heading) => (

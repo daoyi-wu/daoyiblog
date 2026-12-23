@@ -71,6 +71,26 @@ test("阅读页解析白名单内的文字颜色 span，非标准色不生效", 
   assert.match(html, /<span style="color:#4a6b12"><mark><strong>叠加<\/strong><\/mark><\/span>/);
 });
 
+test("行内与独立行公式渲染成 KaTeX，代码块内的 $ 不受影响", () => {
+  const { html } = parseMarkdown(
+    "行内 $a+b=c$ 与 `x = $1$`\n\n$$ a+b=c $$\n\n$$\n\\frac{1}{2}\n$$",
+  );
+  assert.match(html, /<span class="math-inline">[\s\S]*?katex[\s\S]*?<\/span>/);
+  assert.match(html, /<div class="math-block">[\s\S]*?katex-display[\s\S]*?<\/div>/);
+  assert.match(html, /<code>x = \$1\$<\/code>/);
+  assert.equal((html.match(/class="math-block"/g) || []).length, 2);
+});
+
+test("旧坏格式链接在阅读页统一修复为标准超链接", () => {
+  const { html } = parseMarkdown(
+    "\\[MagPie\\]([http://usemagpie.ai)](http://usemagpie.ai)就是负责",
+  );
+  assert.match(
+    html,
+    /<a href="http:\/\/usemagpie\.ai" target="_blank" rel="noreferrer">MagPie<\/a>/,
+  );
+});
+
 test("标题 1-6 级都能解析并进入目录", () => {
   const { html, headings } = parseMarkdown(
     "# 一\n\n## 二\n\n### 三\n\n#### 四\n\n##### 五\n\n###### 六",

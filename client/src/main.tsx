@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { SiteProvider } from "./store";
 import { MusicProvider } from "./components/Music";
 import App from "./App";
+import "katex/dist/katex.min.css";
 import "./styles.css";
 import "./themes.css";
 import "./themes/retro.css";
