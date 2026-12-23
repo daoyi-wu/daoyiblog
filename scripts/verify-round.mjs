@@ -258,6 +258,26 @@ try {
   });
   pass("3 套主题无横向溢出 OK");
 
+  // 回归：非文章栏目不应串出文章归档列表（移动端相册/项目/收集）
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const path of ["/photos", "/projects", "/collections"]) {
+    await page.goto(`${base}${path}`);
+    await page.locator(".section-content").waitFor({ timeout: 10000 });
+    assert.equal(
+      await page.locator(".article-archive-card").count(),
+      0,
+      `${path} 不应出现文章卡片`,
+    );
+    if (path === "/photos") {
+      assert.ok(
+        (await page.locator(".section-count").textContent())?.includes("张照片"),
+        "相册页应显示照片计数",
+      );
+    }
+  }
+  pass("非文章栏目不串文章列表（相册/项目/收集）OK");
+  await page.setViewportSize({ width: 1440, height: 900 });
+
   // 截图：桌面阅读页
   await mkdir(resolve("artifacts"), { recursive: true });
   await page.screenshot({ path: resolve("artifacts/round-reading-desktop.png"), fullPage: false });

@@ -367,8 +367,9 @@ function ContentBody({
   );
   return (
     <>
-      {panel === "articles" && article ? (
-        <>
+      {panel === "articles" &&
+        (article ? (
+          <>
           {detailToolbar(readingLabels.articleBack, () => setSelected(""), true)}
           <div className="article-reading-grid">
             <ArticleToc headings={articleMarkdown.headings} />
@@ -656,7 +657,7 @@ function ContentBody({
               </aside>
             </div>
           </>
-      )}
+        ))}
       {panel === "friends" && <Friends />}
       {panel === "photos" && (
         <Album
