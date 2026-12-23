@@ -85,8 +85,13 @@ export default function App() {
     favicon.type = avatarId ? "image/webp" : "image/svg+xml";
     favicon.href = avatarId ? mediaUrl(avatarId, true) : fallbackIcon;
   }, [avatarId, fallbackIcon]);
-  // 文章编辑用独立整页 + 独立 URL /edit；其余栏目仍是弹窗。
+  // 文章编辑用独立整页 + 独立 URL /edit?article=<id>；其余栏目仍是弹窗。
   const articleEditUrl = "/edit";
+  const articleIdFromUrl = () =>
+    new URLSearchParams(location.search).get("article") || crypto.randomUUID();
+  const [articleEditId, setArticleEditId] = useState<string | null>(() =>
+    location.pathname === articleEditUrl ? articleIdFromUrl() : null,
+  );
   const [panel, setPanel] = useState<{ kind: Panel; id?: string } | null>(null),
     [editor, setEditor] = useState<EditorSection | null>(
       location.pathname === articleEditUrl ? "articles" : null,
@@ -102,25 +107,43 @@ export default function App() {
     // 文章编辑在独立页，draft 由该页自己建立，别在这里清掉。
     if (!editing) setEditor((current) => (current === "articles" ? current : null));
   }, [editing]);
-  // 文章编辑：同步独立 URL，支持刷新与浏览器前进/后退。
+  // 文章编辑：每篇文章一个独立链接，支持刷新与浏览器前进/后退。
   const editReturnUrl = useRef("/articles");
   useEffect(() => {
     const isArticleEdit = editor === "articles";
-    if (isArticleEdit && location.pathname !== articleEditUrl) {
-      editReturnUrl.current = `${location.pathname}${location.search}` || "/";
-      history.pushState(null, "", articleEditUrl);
-    } else if (!isArticleEdit && location.pathname === articleEditUrl) {
+    const targetUrl = articleEditId
+      ? `${articleEditUrl}?article=${encodeURIComponent(articleEditId)}`
+      : articleEditUrl;
+    if (isArticleEdit) {
+      if (location.pathname !== articleEditUrl) {
+        editReturnUrl.current = `${location.pathname}${location.search}` || "/";
+      }
+      if (`${location.pathname}${location.search}` !== targetUrl) {
+        history.pushState(null, "", targetUrl);
+      }
+    } else if (location.pathname === articleEditUrl) {
       history.replaceState(null, "", editReturnUrl.current);
     }
-  }, [editor]);
+  }, [editor, articleEditId]);
   useEffect(() => {
     const sync = () => {
-      if (location.pathname === articleEditUrl) setEditor("articles");
-      else setEditor((current) => (current === "articles" ? null : current));
+      if (location.pathname === articleEditUrl) {
+        setArticleEditId(
+          new URLSearchParams(location.search).get("article") ||
+            crypto.randomUUID(),
+        );
+        setEditor("articles");
+      } else {
+        setEditor((current) => (current === "articles" ? null : current));
+      }
     };
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
   }, []);
+  const openArticleEditor = (id: string) => {
+    setArticleEditId(id);
+    setEditor("articles");
+  };
   const main = useRef<HTMLElement>(null);
   const previousRoute = useRef({ page: route.page, id: route.id });
   const now = useClock();
@@ -335,6 +358,7 @@ export default function App() {
                 query={route.q}
                 onSelect={(id) => route.navigate(route.page, id)}
                 onEdit={() => setEditor(route.page as Section)}
+                onEditArticle={openArticleEditor}
               />
             </Suspense>
           )}
@@ -372,8 +396,13 @@ export default function App() {
           />
         </Suspense>
       )}{" "}
-      {editor === "articles" ? (
-        <ArticleEditorPage onClose={() => setEditor(null)} />
+      {editor === "articles" && articleEditId ? (
+        <ArticleEditorPage
+          key={articleEditId}
+          articleId={articleEditId}
+          onClose={() => setEditor(null)}
+          onCreateNew={() => setArticleEditId(crypto.randomUUID())}
+        />
       ) : (
         editor && (
           <Suspense fallback={<ModalFallback onClose={() => setEditor(null)} />}>

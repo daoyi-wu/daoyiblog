@@ -108,19 +108,24 @@ function isImageLine(line: string) {
   return IMAGE_LINE.test(line);
 }
 
-/** 把连续图片行渲染成等宽网格：一行最多 4 张，自动缩放对齐 */
+/** 把连续图片行渲染成等宽分栏：按实际张数分 2–4 栏（每张按栏平均分宽）；超过 4 张自动折到下一行 */
 function renderImageGrid(imageLines: string[]) {
-  const cells = imageLines.map((line) => {
-    const match = IMAGE_LINE.exec(line)!;
-    const alt = escapeHtml(match[1]);
-    const src = match[2];
-    const meta = imageMeta(match[3]);
-    const align = meta.align && ["left", "center", "right"].includes(meta.align)
-      ? ` data-align="${meta.align}"`
-      : "";
-    return `<img src="${escapeHtml(src)}" alt="${alt}"${align} loading="lazy" />`;
-  });
-  return `<div class="img-grid">${cells.join("")}</div>`;
+  const rows: string[][] = [];
+  for (let i = 0; i < imageLines.length; i += 4) {
+    rows.push(imageLines.slice(i, i + 4));
+  }
+  return rows
+    .map((row) => {
+      if (row.length === 1) return `<p>${inlineMarkdown(row[0])}</p>`;
+      const cells = row.map((line) => {
+        const match = IMAGE_LINE.exec(line)!;
+        const alt = escapeHtml(match[1]);
+        const src = match[2];
+        return `<img src="${escapeHtml(src)}" alt="${alt}" loading="lazy" />`;
+      });
+      return `<div class="img-grid" style="--cols:${row.length}">${cells.join("")}</div>`;
+    })
+    .join("");
 }
 
 function parseTableCell(raw: string): { html: string; width?: string } {
@@ -266,7 +271,7 @@ export function parseMarkdown(source: string): { html: string; headings: Markdow
       codeLines.push(line);
       continue;
     }
-    // 连续图片行 → 一行最多 4 张的等宽网格（单张仍走普通 <p><img>）
+    // 连续图片行 → 按实际张数等宽分栏（2–4 栏；超过 4 张折行）；单张仍走普通段落
     // 编辑器保存时图片之间可能夹多个空行，这里允许跳过空行，但遇到其它内容就停止
     if (isImageLine(line)) {
       flushParagraph();

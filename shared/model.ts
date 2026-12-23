@@ -25,6 +25,14 @@ export const projectSchema = z.object({
   coverId: mediaId,
   url: webLink,
 });
+export const articleAttachmentSchema = z.object({
+  id,
+  name: text(200),
+  size: z.number().int().nonnegative().default(0),
+  mime: text(120).default(""),
+});
+export type ArticleAttachment = z.infer<typeof articleAttachmentSchema>;
+
 export const articleSchema = z.object({
   id,
   title: text(160),
@@ -36,6 +44,7 @@ export const articleSchema = z.object({
   author: text(60).default(""),
   category: text(80).default(""),
   tags: z.array(text(40)).max(12).default([]),
+  attachments: z.array(articleAttachmentSchema).max(20).default([]),
 });
 
 // 分类 / 标签的「词表」：记录已有分类及该分类下用过的标签，供编辑页点选与删除。
@@ -634,11 +643,12 @@ export interface Weather {
 }
 export const mediaUrl = (id: string | null | undefined, thumb = false) =>
   id ? `/api/media/${encodeURIComponent(id)}${thumb ? "?size=thumb" : ""}` : "";
+export type MediaKind = "image" | "audio" | "attachment";
 export function referencedMedia(
   c: HomeContent,
-): Map<string, "image" | "audio"> {
-  const refs = new Map<string, "image" | "audio">();
-  const add = (id: string | null, kind: "image" | "audio" = "image") => {
+): Map<string, MediaKind> {
+  const refs = new Map<string, MediaKind>();
+  const add = (id: string | null, kind: MediaKind = "image") => {
     if (id) {
       if (refs.has(id) && refs.get(id) !== kind)
         throw new Error("同一素材不能同时用于图片和音频");
@@ -657,6 +667,10 @@ export function referencedMedia(
       const id = match[1];
       if (id && !refs.has(id)) refs.set(id, "image");
     }
+    // 文章附件对访客公开
+    for (const attachment of p.attachments || [])
+      if (attachment.id && !refs.has(attachment.id))
+        refs.set(attachment.id, "attachment");
   });
   c.collections.forEach((p) => add(p.imageId));
   c.friends.forEach((p) => add(p.avatarId));

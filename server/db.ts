@@ -72,6 +72,9 @@ export function readHome(db: DatabaseSync): HomeResponse {
     article.tags ??= [];
     article.author ??= "";
     article.url ??= "";
+    article.attachments = Array.isArray(article.attachments)
+      ? article.attachments.filter((item) => item && item.id)
+      : [];
   }
   // 老数据没有分类/标签词表时，从现有文章里推导一份（之后由编辑页保存时落库）
   if (!Array.isArray(content.taxonomy)) {

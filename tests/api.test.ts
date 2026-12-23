@@ -412,6 +412,7 @@ test("独立数据库：首页、单管理员、素材、访客和持久化", as
           coverId: null,
           url: "",
           author: "",
+          attachments: [],
           date: "2026-10-03T11:24:36.000Z",
           category: "",
           tags: [],

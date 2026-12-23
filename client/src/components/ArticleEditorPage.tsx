@@ -6,7 +6,6 @@ import {
   Check,
   Image as ImageIcon,
   SlidersHorizontal,
-  History,
   Eye,
   X,
 } from "lucide-react";
@@ -17,7 +16,6 @@ import {
   articleDateFromLocal,
   articleDateParts,
   articleDateSchema,
-  articleExcerpt,
 } from "../../../shared/articles";
 import { MarkdownView } from "./Markdown";
 import TiptapEditorBox from "./TiptapEditorBox";
@@ -66,7 +64,15 @@ function ArticleDateEditor({
   );
 }
 
-export default function ArticleEditorPage({ onClose }: { onClose: () => void }) {
+export default function ArticleEditorPage({
+  articleId,
+  onClose,
+  onCreateNew,
+}: {
+  articleId: string;
+  onClose: () => void;
+  onCreateNew: () => void;
+}) {
   const {
     content,
     change,
@@ -80,14 +86,31 @@ export default function ArticleEditorPage({ onClose }: { onClose: () => void }) 
   } = useSite();
 
   const articles = (content?.articles ?? []) as Article[];
-  const [selectedId, setSelectedId] = useState<string | null>(
-    () => articles[0]?.id ?? null,
+  const existing = articles.find((a) => a.id === articleId) ?? null;
+  // 新文章：先在界面里占位，第一次填写（标题 / 正文 / 配置任意一项）时才写入草稿
+  const blankArticle = useMemo<Article>(
+    () => ({
+      id: articleId,
+      title: "",
+      summary: "",
+      body: "",
+      date: new Date().toISOString(),
+      coverId: null,
+      url: "",
+      author: content?.profile.name ?? "",
+      category: "",
+      tags: [],
+      attachments: [],
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [articleId],
   );
-  const selected = articles.find((a) => a.id === selectedId) ?? null;
+  const isNew = !existing;
+  const selected: Article = existing ?? blankArticle;
   const [uploading, setUploading] = useState(false);
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [tagDraft, setTagDraft] = useState("");
-  const [rightTab, setRightTab] = useState<"outline" | "detail">("outline");
+  const [settingsOpen, setSettingsOpen] = useState(true);
   const [preview, setPreview] = useState(false);
   const [headings, setHeadings] = useState<{ level: number; text: string }[]>([]);
 
@@ -114,31 +137,28 @@ export default function ArticleEditorPage({ onClose }: { onClose: () => void }) 
     return list.slice(0, 18);
   }, [taxonomy, currentCategory, selectedTags]);
 
-  // 左侧文章列表按发布日期倒序自动排列（改日期后实时重排）
-  const sortedArticles = useMemo(() => {
-    const stamp = (value: string) => {
-      const time = Date.parse(value);
-      return Number.isNaN(time) ? 0 : time;
-    };
-    return [...articles].sort(
-      (left, right) => stamp(right.date) - stamp(left.date),
-    );
-  }, [articles]);
-
   // 进入页面即开启编辑草案（管理员态）。
   useEffect(() => {
     if (auth?.authenticated) beginEdit();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auth?.authenticated]);
 
+  // 修改当前文章；如果是还没落草稿的新文章，第一次修改时顺手把它放进草稿顶部
   const update = (key: keyof Article, value: unknown) => {
-    if (!selectedId) return;
-    change((c) => ({
-      ...c,
-      articles: c.articles.map((a) =>
-        a.id === selectedId ? ({ ...a, [key]: value } as Article) : a,
-      ),
-    }));
+    change((c) => {
+      if (c.articles.some((a) => a.id === articleId)) {
+        return {
+          ...c,
+          articles: c.articles.map((a) =>
+            a.id === articleId ? ({ ...a, [key]: value } as Article) : a,
+          ),
+        };
+      }
+      return {
+        ...c,
+        articles: [{ ...blankArticle, [key]: value } as Article, ...c.articles],
+      };
+    });
   };
 
   const jumpTo = (index: number) => {
@@ -153,30 +173,14 @@ export default function ArticleEditorPage({ onClose }: { onClose: () => void }) 
     target.classList.add("aep-heading-active");
   };
 
-  const addArticle = () => {
-    if (!auth?.authenticated) return;
-    const id = crypto.randomUUID();
-    const item: Article = {
-      id,
-      title: "",
-      summary: "",
-      body: "",
-      date: new Date().toISOString(),
-      coverId: null,
-      url: "",
-      author: content?.profile.name ?? "",
-      category: "",
-      tags: [],
-    };
-    change((c) => ({ ...c, articles: [item, ...c.articles] }));
-    setSelectedId(id);
-  };
-
   const removeArticle = () => {
-    if (!selected || !window.confirm("删除这篇文字？保存修改后生效。")) return;
-    const next = sortedArticles.filter((a) => a.id !== selected.id);
-    change((c) => ({ ...c, articles: next }));
-    setSelectedId(next[0]?.id ?? null);
+    if (isNew || !window.confirm("删除这篇文字？保存修改后生效。")) return;
+    change((c) => ({
+      ...c,
+      articles: c.articles.filter((a) => a.id !== articleId),
+    }));
+    notify("文章已删除，记得点保存生效。");
+    onClose();
   };
 
   // 把新输入的分类 / 标签写入词表（只影响点选列表，不改其它文章）
@@ -258,6 +262,58 @@ export default function ArticleEditorPage({ onClose }: { onClose: () => void }) 
     setTagDraft("");
   };
 
+  const [uploadingAttachments, setUploadingAttachments] = useState(false);
+
+  const addAttachments = (files: FileList | File[]) => {
+    if (!selected) return;
+    const incoming = Array.from(files).filter((file) => file.size <= 500 * 1024 * 1024);
+    if (!incoming.length) {
+      notify("附件单个不能超过 500 MB。");
+      return;
+    }
+    const room = 20 - (selected.attachments?.length ?? 0);
+    const use = incoming.slice(0, Math.max(0, room));
+    if (!use.length) {
+      notify("一篇文章最多 20 个附件。");
+      return;
+    }
+    setUploadingAttachments(true);
+    void (async () => {
+      try {
+        const added: { id: string; name: string; size: number; mime: string }[] = [];
+        for (const file of use) {
+          const data = new FormData();
+          data.append("file", file);
+          const result = await request<{
+            id: string;
+            name: string;
+            size: number;
+          }>("/api/media?kind=attachment", { method: "POST", body: data });
+          added.push({
+            id: result.id,
+            name: result.name || file.name,
+            size: result.size || file.size,
+            mime: file.type,
+          });
+        }
+        update("attachments", [...(selected.attachments ?? []), ...added]);
+        notify(`已添加 ${added.length} 个附件，记得点保存。`);
+      } catch (error) {
+        notify(`附件上传失败：${(error as Error).message}`);
+      } finally {
+        setUploadingAttachments(false);
+      }
+    })();
+  };
+
+  const removeAttachment = (id: string) => {
+    if (!selected) return;
+    update(
+      "attachments",
+      (selected.attachments ?? []).filter((item) => item.id !== id),
+    );
+  };
+
   const doSave = async () => {
     const ok = await save();
     if (ok) notify("文章已保存并发布。");
@@ -271,12 +327,15 @@ export default function ArticleEditorPage({ onClose }: { onClose: () => void }) 
   return (
     <div className="aep">
       <header className="aep-topbar">
-        <button className="aep-back" onClick={leave} title="返回站点">
+        <button className="aep-back" onClick={leave} title="返回上一页">
           <ArrowLeft size={18} />
         </button>
         <span className="aep-topbar-sep" />
         <div className="aep-topbar-title">
-          <strong>文章</strong>
+          <strong>{isNew ? "新文章" : "编辑文章"}</strong>
+          <span className="aep-topbar-name">
+            {selected.title.trim() || "未命名文章"}
+          </span>
         </div>
         <div className="aep-topbar-status">
           {dirty ? "有未保存的修改" : "全部已保存"}
@@ -285,22 +344,22 @@ export default function ArticleEditorPage({ onClose }: { onClose: () => void }) 
           {uploading && <span className="aep-uploading">图片上传中…</span>}
           <button
             className="aep-tb-btn"
-            disabled
-            title="当前版本暂不支持历史记录"
+            onClick={onCreateNew}
+            title="新建一篇文章"
           >
-            <History size={16} /> 版本历史
+            <Plus size={16} /> 写新文章
           </button>
           <button
             className="aep-tb-btn"
             onClick={() => setPreview(true)}
-            disabled={!selected}
+            title="预览阅读效果"
           >
             <Eye size={16} /> 预览
           </button>
           <button
-            className="aep-tb-btn"
-            onClick={() => setRightTab("detail")}
-            title="打开右侧设置"
+            className={`aep-tb-btn${settingsOpen ? " active" : ""}`}
+            onClick={() => setSettingsOpen((open) => !open)}
+            title={settingsOpen ? "收起右侧文章配置" : "展开右侧文章配置"}
           >
             <SlidersHorizontal size={16} /> 设置
           </button>
@@ -317,89 +376,50 @@ export default function ArticleEditorPage({ onClose }: { onClose: () => void }) 
 
       {saveError && <div className="aep-error-bar">{saveError}</div>}
 
-      <div className="aep-body">
-        <aside className="aep-list">
-          <div className="aep-list-head">文章列表</div>
-          {sortedArticles.map((a, index) => (
-            <button
-              key={a.id}
-              className={selectedId === a.id ? "selected" : ""}
-              onClick={() => setSelectedId(a.id)}
-            >
-              <small>{String(index + 1).padStart(2, "0")}</small>
-              <span>
-                {a.title.trim() || articleExcerpt(a).slice(0, 30) || "新的文字"}
-              </span>
-            </button>
-          ))}
-          <button className="aep-add" onClick={addArticle}>
-            <Plus size={15} /> 新建文章
-          </button>
+      <div className={`aep-body${settingsOpen ? "" : " no-aside"}`}>
+        <aside className="aep-outline" aria-label="文章大纲">
+          <div className="aep-outline-head">大纲</div>
+          {headings.length ? (
+            <nav>
+              {headings.map((h, index) => (
+                <button
+                  key={`${h.level}-${h.text}-${index}`}
+                  className={`aep-outline-item level-${h.level}`}
+                  onClick={() => jumpTo(index)}
+                >
+                  {h.text}
+                </button>
+              ))}
+            </nav>
+          ) : (
+            <p className="aep-outline-empty">
+              用工具栏的标题按钮（或 Ctrl+1）写标题后，这里会自动出现大纲。
+            </p>
+          )}
         </aside>
 
-        {selected ? (
-          <div className="aep-main">
-            <div className="aep-doc">
-              <input
-                className="aep-doc-title"
-                value={selected.title}
-                placeholder="请输入标题"
-                onChange={(e) => update("title", e.target.value)}
-              />
-              <TiptapEditorBox
-                key={selected.id}
-                initialValue={selected.body || ""}
-                onChange={(value) => update("body", value)}
-                onUploading={setUploading}
-                onNotify={notify}
-                onOutlineChange={setHeadings}
-              />
-            </div>
+        <div className="aep-main">
+          <div className="aep-doc">
+            <input
+              className="aep-doc-title"
+              value={selected.title}
+              placeholder="请输入标题"
+              onChange={(e) => update("title", e.target.value)}
+            />
+            <TiptapEditorBox
+              key={articleId}
+              initialValue={selected.body || ""}
+              onChange={(value) => update("body", value)}
+              onUploading={setUploading}
+              onNotify={notify}
+              onOutlineChange={setHeadings}
+            />
           </div>
-        ) : (
-          <div className="aep-empty">
-            <ImageIcon size={36} />
-            <p>还没有文章，点左边「新建文章」开始写。</p>
-          </div>
-        )}
+        </div>
 
-        <aside className="aep-aside">
-          <div className="aep-tabs">
-            <button
-              className={rightTab === "outline" ? "active" : ""}
-              onClick={() => setRightTab("outline")}
-            >
-              大纲
-            </button>
-            <button
-              className={rightTab === "detail" ? "active" : ""}
-              onClick={() => setRightTab("detail")}
-            >
-              文章配置
-            </button>
-          </div>
-
-          {rightTab === "outline" ? (
-            <div className="aep-tabpanel">
-              {headings.length ? (
-                <nav>
-                  {headings.map((h, index) => (
-                    <button
-                      key={`${h.level}-${h.text}-${index}`}
-                      className={`aep-outline-item level-${h.level}`}
-                      onClick={() => jumpTo(index)}
-                    >
-                      {h.text}
-                    </button>
-                  ))}
-                </nav>
-              ) : (
-                <p className="aep-outline-empty">
-                  用工具栏的标题按钮（或 Ctrl+1）写标题后，这里会自动出现大纲。
-                </p>
-              )}
-            </div>
-          ) : (
+        {settingsOpen && (
+          <aside className="aep-aside" aria-label="文章配置">
+            <div className="aep-aside-head">文章配置</div>
             <div className="aep-tabpanel aep-detail">
               {selected && (
                 <>
@@ -598,6 +618,43 @@ export default function ArticleEditorPage({ onClose }: { onClose: () => void }) 
                   </label>
 
                   <div className="aep-detail-field">
+                    <span>附件（最多 20 个，单个 ≤ 500 MB）</span>
+                    <label className="aep-attach-upload">
+                      <Plus size={15} />
+                      {uploadingAttachments ? "上传中…" : "添加附件（可多选）"}
+                      <input
+                        type="file"
+                        multiple
+                        disabled={uploadingAttachments}
+                        onChange={(e) => {
+                          if (e.target.files?.length) addAttachments(e.target.files);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                    {(selected.attachments ?? []).length > 0 && (
+                      <div className="aep-attach-list">
+                        {(selected.attachments ?? []).map((item) => (
+                          <div className="aep-attach-item" key={item.id}>
+                            <span title={item.name}>{item.name}</span>
+                            <small>{(item.size / 1024 / 1024).toFixed(1)} MB</small>
+                            <button
+                              type="button"
+                              aria-label={`移除附件 ${item.name}`}
+                              onClick={() => removeAttachment(item.id)}
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <small className="aep-field-hint">
+                      附件会显示在文章阅读页右侧的下载区，访客可点击下载。
+                    </small>
+                  </div>
+
+                  <div className="aep-detail-field">
                     <ArticleDateEditor
                       value={selected.date}
                       timeZone={content!.location.timeZone}
@@ -605,16 +662,18 @@ export default function ArticleEditorPage({ onClose }: { onClose: () => void }) 
                     />
                   </div>
 
-                  <div className="aep-detail-field">
-                    <button className="aep-del" onClick={removeArticle}>
-                      <Trash2 size={15} /> 删除文章
-                    </button>
-                  </div>
+                  {!isNew && (
+                    <div className="aep-detail-field">
+                      <button className="aep-del" onClick={removeArticle}>
+                        <Trash2 size={15} /> 删除文章
+                      </button>
+                    </div>
+                  )}
                 </>
               )}
             </div>
-          )}
-        </aside>
+          </aside>
+        )}
       </div>
 
       {preview && selected && (

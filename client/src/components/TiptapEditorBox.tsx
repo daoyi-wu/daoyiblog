@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
+import { Extension, type NodeViewRendererProps } from "@tiptap/core";
+import { NodeSelection, Plugin, PluginKey } from "@tiptap/pm/state";
+import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import type { Node as ProseMirrorNode, Slice } from "@tiptap/pm/model";
 import { StarterKit } from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
 import { Underline } from "@tiptap/extension-underline";
@@ -46,7 +50,6 @@ import {
   Trash2,
   Rows3,
   Columns3,
-  Images,
 } from "lucide-react";
 import { request } from "../api";
 import { mediaUrl } from "../../../shared/model";
@@ -98,6 +101,8 @@ function buildImageTitle(attrs: Record<string, unknown> | undefined) {
 function isMarkdownText(text: string) {
   // Markdown 链接 [文字](url)：避免 Tiptap 把括号转义成 \[..]([url])(url) 的坏格式
   if (/\[[^\]\n]+\]\([^)]+\)/.test(text)) return true;
+  // 代码块围栏
+  if (/^```/m.test(text)) return true;
   return isMarkdownTable(text);
 }
 
@@ -110,6 +115,35 @@ function isMarkdownTable(text: string) {
   if (lines.length < 2) return false;
   const separator = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/;
   return lines.slice(0, 4).some((line) => separator.test(line) && line.includes("|"));
+}
+
+/** 分栏图片之间的横向间距（px），与阅读页保持一致 */
+const IMAGE_GAP = 10;
+
+/** 记录每个图片节点视图的 getPos，拖拽落点判断时用来定位节点位置 */
+const imagePosGetters = new WeakMap<HTMLElement, () => number | undefined>();
+
+type DropTargetInfo = {
+  dom: HTMLElement;
+  pos: number;
+  side: "left" | "right";
+  blocked: boolean;
+  self: boolean;
+};
+
+/** 从节点 decoration 属性里读出分栏参数（由 ImageRowLayout 插件挂上） */
+function readGridDecorations(decorations: readonly Decoration[]) {
+  let cols = 0;
+  let last = true;
+  for (const deco of decorations) {
+    const attrs = (
+      deco as unknown as { type?: { attrs?: Record<string, unknown> | null } }
+    ).type?.attrs;
+    if (!attrs || attrs["data-cols"] == null) continue;
+    cols = Number(attrs["data-cols"]) || 0;
+    last = attrs["data-last"] === "1";
+  }
+  return { cols: cols >= 2 ? cols : 0, last };
 }
 
 const AlignedImage = TiptapImage.extend({
@@ -141,23 +175,310 @@ const AlignedImage = TiptapImage.extend({
     const title = buildImageTitle(node.attrs).replace(/["\\]/g, "\\$&");
     return title ? `![${alt}](${src} "${title}")` : `![${alt}](${src})`;
   },
-}).configure({
-  resize: {
-    enabled: true,
-    directions: ["bottom-right"],
-    minWidth: 120,
-    minHeight: 80,
-    alwaysPreserveAspectRatio: true,
+  // 自定义图片节点视图：
+  // - 单图：可拖右下角缩放、左/中/右对齐（保留原有能力）
+  // - 连续多张（≥2）：自动并排成等宽分栏，禁止单独缩放，可整张拖动
+  addNodeView() {
+    return ({ node, editor, getPos, decorations }: NodeViewRendererProps) => {
+      const dom = document.createElement("div");
+      dom.className = "ttp-img";
+      dom.draggable = true;
+      dom.dataset.node = "image";
+
+      const img = document.createElement("img");
+      img.draggable = false;
+      dom.appendChild(img);
+
+      const handle = document.createElement("span");
+      handle.className = "ttp-img-handle";
+      handle.title = "拖动右下角缩放";
+      handle.setAttribute("aria-hidden", "true");
+      dom.appendChild(handle);
+
+      imagePosGetters.set(dom, getPos);
+
+      let currentNode = node;
+      let dragState: {
+        startX: number;
+        width: number;
+        ratio: number;
+      } | null = null;
+
+      const applyNodeAttrs = () => {
+        const src = String(currentNode.attrs.src ?? "");
+        if (img.getAttribute("src") !== src) img.src = src;
+        img.alt = String(currentNode.attrs.alt ?? "");
+        const title = String(currentNode.attrs.title ?? "");
+        if (title) img.title = title;
+        else img.removeAttribute("title");
+        dom.dataset.align = String(currentNode.attrs.align ?? "left");
+        if (!dom.classList.contains("is-grid")) {
+          const width = Number(currentNode.attrs.width ?? 0);
+          const height = Number(currentNode.attrs.height ?? 0);
+          img.style.width = width > 0 ? `${width}px` : "";
+          img.style.height = height > 0 ? `${height}px` : "";
+        }
+      };
+
+      const applyDecorations = (decos: readonly Decoration[]) => {
+        const { cols, last } = readGridDecorations(decos);
+        dom.classList.toggle("is-grid", cols > 0);
+        if (cols > 0) {
+          dom.dataset.cols = String(cols);
+          dom.style.width = `calc((100% - ${(cols - 1) * IMAGE_GAP}px) / ${cols})`;
+          dom.style.marginRight = last ? "0px" : `${IMAGE_GAP}px`;
+          img.style.width = "";
+          img.style.height = "";
+        } else {
+          delete dom.dataset.cols;
+          dom.style.width = "";
+          dom.style.marginRight = "";
+          img.style.width = "";
+          img.style.height = "";
+        }
+        applyNodeAttrs();
+      };
+
+      const onPointerMove = (event: PointerEvent) => {
+        if (!dragState) return;
+        event.preventDefault();
+        const hostWidth = dom.parentElement?.clientWidth ?? 900;
+        const nextWidth = Math.min(
+          Math.max(120, hostWidth),
+          Math.max(120, dragState.width + (event.clientX - dragState.startX)),
+        );
+        img.style.width = `${Math.round(nextWidth)}px`;
+        img.style.height = `${Math.round(nextWidth / dragState.ratio)}px`;
+      };
+
+      const onPointerUp = () => {
+        window.removeEventListener("pointermove", onPointerMove);
+        window.removeEventListener("pointerup", onPointerUp);
+        if (!dragState) return;
+        dragState = null;
+        const width = parseFloat(img.style.width);
+        const height = parseFloat(img.style.height);
+        if (!Number.isFinite(width) || !Number.isFinite(height)) return;
+        const pos = getPos();
+        if (typeof pos !== "number") return;
+        editor
+          .chain()
+          .setNodeSelection(pos)
+          .updateAttributes("image", {
+            width: Math.round(width),
+            height: Math.round(height),
+          })
+          .run();
+      };
+
+      const onHandleDown = (event: PointerEvent) => {
+        if (dom.classList.contains("is-grid")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const rect = img.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        // 先切回像素尺寸，避免百分比/自然尺寸在拖动时跳变
+        img.style.width = `${Math.round(rect.width)}px`;
+        img.style.height = `${Math.round(rect.height)}px`;
+        dragState = {
+          startX: event.clientX,
+          width: rect.width,
+          ratio: rect.width / rect.height,
+        };
+        window.addEventListener("pointermove", onPointerMove);
+        window.addEventListener("pointerup", onPointerUp);
+      };
+
+      handle.addEventListener("pointerdown", onHandleDown);
+      handle.addEventListener("mousedown", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      });
+
+      applyDecorations(decorations);
+
+      return {
+        dom,
+        update: (updatedNode: ProseMirrorNode, nextDecos: readonly Decoration[]) => {
+          if (updatedNode.type !== currentNode.type) return false;
+          currentNode = updatedNode;
+          applyDecorations(nextDecos);
+          return true;
+        },
+        selectNode: () => dom.classList.add("is-selected"),
+        deselectNode: () => dom.classList.remove("is-selected"),
+        stopEvent: (event: Event) =>
+          event.target instanceof Node && handle.contains(event.target),
+        ignoreMutation: () => true,
+        destroy: () => {
+          imagePosGetters.delete(dom);
+          window.removeEventListener("pointermove", onPointerMove);
+          window.removeEventListener("pointerup", onPointerUp);
+        },
+      };
+    };
   },
 });
 
+/**
+ * 相邻图片自动分栏：把文档里连续出现的图片节点按最多 4 张一行切分，
+ * 给同一行的每张图挂上列数与宽度信息（渲染在编辑区里就是并排等宽）。
+ */
+const ImageRowLayout = Extension.create({
+  name: "imageRowLayout",
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey("imageRowLayout"),
+        props: {
+          decorations(state) {
+            const decos: Decoration[] = [];
+            let run: { pos: number; size: number }[] = [];
+            const flush = () => {
+              for (let start = 0; start < run.length; start += 4) {
+                const row = run.slice(start, start + 4);
+                if (row.length < 2) continue;
+                row.forEach((item, index) => {
+                  decos.push(
+                    Decoration.node(item.pos, item.pos + item.size, {
+                      "data-cols": String(row.length),
+                      "data-last": index === row.length - 1 ? "1" : "0",
+                    }),
+                  );
+                });
+              }
+              run = [];
+            };
+            state.doc.forEach((child, offset) => {
+              if (child.type.name === "image") {
+                run.push({ pos: offset, size: child.nodeSize });
+              } else {
+                flush();
+              }
+            });
+            flush();
+            return DecorationSet.create(state.doc, decos);
+          },
+        },
+      }),
+    ];
+  },
+});
+
+/** 当前拖拽的是不是一张图片 */
+function isDraggingImage(view: EditorView) {
+  const dragging = view.dragging as null | { slice?: Slice };
+  if (!dragging?.slice) return false;
+  const { content } = dragging.slice;
+  return content.childCount === 1 && content.firstChild?.type.name === "image";
+}
+
+/** 光标落在哪张图片上、应该插到它的左边还是右边、该行是否已满 4 张 */
+function findImageDropTarget(
+  view: EditorView,
+  clientX: number,
+  clientY: number,
+): DropTargetInfo | null {
+  const hit = document.elementFromPoint(clientX, clientY);
+  const dom =
+    hit instanceof Element ? (hit.closest(".ttp-img") as HTMLElement | null) : null;
+  if (!dom || !view.dom.contains(dom)) return null;
+  const pos = imagePosGetters.get(dom)?.();
+  if (typeof pos !== "number") return null;
+  const doc = view.state.doc;
+  const children: { pos: number; isImage: boolean }[] = [];
+  doc.forEach((child, offset) =>
+    children.push({ pos: offset, isImage: child.type.name === "image" }),
+  );
+  const index = children.findIndex((item) => item.pos === pos);
+  if (index < 0 || !children[index].isImage) return null;
+  let first = index;
+  let last = index;
+  while (
+    first > 0 &&
+    children[first - 1].isImage &&
+    children[first - 1].pos + 1 === children[first].pos
+  )
+    first--;
+  while (
+    last < children.length - 1 &&
+    children[last + 1].isImage &&
+    children[last + 1].pos === children[last].pos + 1
+  )
+    last++;
+  const runIndex = index - first;
+  const rowStart = first + Math.floor(runIndex / 4) * 4;
+  const rowCount = Math.min(
+    4,
+    last - first + 1 - Math.floor(runIndex / 4) * 4,
+  );
+  const rowEnd = rowStart + rowCount;
+  const dragging = view.dragging as null | { node?: NodeSelection };
+  const dragged = dragging?.node;
+  const draggedPos = dragged && typeof dragged.from === "number" ? dragged.from : null;
+  const draggedIndex =
+    draggedPos == null ? -1 : children.findIndex((item) => item.pos === draggedPos);
+  const sameRow = draggedIndex >= rowStart && draggedIndex < rowEnd;
+  const rect = dom.getBoundingClientRect();
+  return {
+    dom,
+    pos,
+    side: clientX < rect.left + rect.width / 2 ? "left" : "right",
+    blocked: rowCount >= 4 && !sameRow,
+    self: draggedPos === pos,
+  };
+}
+
+/** 显示/清除插入位指示条：左半边亮左线，右半边亮右线 */
+function setDropIndicator(view: EditorView, target: DropTargetInfo | null) {
+  const active = target && !target.blocked && !target.self ? target : null;
+  view.dom.querySelectorAll<HTMLElement>(".ttp-img[data-drop]").forEach((el) => {
+    if (!active || el !== active.dom) el.removeAttribute("data-drop");
+  });
+  if (active) active.dom.dataset.drop = active.side;
+}
+
+/** 当前选中的是不是分栏里的一张图（分栏内不允许单独调大小/对齐） */
+function selectionInImageRow(state: { doc: ProseMirrorNode; selection: { from: number; to: number; empty: boolean } }) {
+  if (state.selection.empty) return false;
+  const pos = state.selection.from;
+  const node = state.doc.nodeAt(pos);
+  if (!node || node.type.name !== "image") return false;
+  const children: { pos: number; isImage: boolean }[] = [];
+  state.doc.forEach((child, offset) =>
+    children.push({ pos: offset, isImage: child.type.name === "image" }),
+  );
+  const index = children.findIndex((child) => child.pos === pos);
+  if (index < 0) return false;
+  let first = index;
+  let last = index;
+  while (
+    first > 0 &&
+    children[first - 1].isImage &&
+    children[first - 1].pos + 1 === children[first].pos
+  )
+    first--;
+  while (
+    last < children.length - 1 &&
+    children[last + 1].isImage &&
+    children[last + 1].pos === children[last].pos + 1
+  )
+    last++;
+  // 每 4 张一行切分，看当前图所在的那一行是不是 ≥2 张（是则处于分栏中）
+  const rowStart = first + Math.floor((index - first) / 4) * 4;
+  const rowEnd = Math.min(last, rowStart + 3);
+  return rowEnd - rowStart + 1 >= 2;
+}
+
 function ToolButton({
   active,
+  disabled,
   title,
   onClick,
   children,
 }: {
   active?: boolean;
+  disabled?: boolean;
   title: string;
   onClick: () => void;
   children: React.ReactNode;
@@ -167,6 +488,7 @@ function ToolButton({
       type="button"
       className={`ttp-tb${active ? " active" : ""}`}
       title={title}
+      disabled={disabled}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
     >
@@ -226,6 +548,7 @@ export default function TiptapEditorBox({
       TableHeader,
       TableCell,
       AlignedImage,
+      ImageRowLayout,
       Placeholder.configure({
         placeholder:
           "在这里写文章。输入 / 唤起命令，Ctrl+1 变一级标题，Ctrl+V 粘贴图片。",
@@ -275,6 +598,58 @@ export default function TiptapEditorBox({
           return true;
         }
         return false;
+      },
+      handleDOMEvents: {
+        dragover: (view, event) => {
+          const dragEvent = event as DragEvent;
+          if (!isDraggingImage(view)) return false;
+          const target = findImageDropTarget(view, dragEvent.clientX, dragEvent.clientY);
+          setDropIndicator(view, target);
+          if (dragEvent.dataTransfer) {
+            dragEvent.dataTransfer.dropEffect =
+              target && !target.blocked && !target.self ? "move" : "none";
+          }
+          return false;
+        },
+        dragleave: (view, event) => {
+          const related = (event as DragEvent).relatedTarget as Node | null;
+          if (!related || !view.dom.contains(related)) setDropIndicator(view, null);
+          return false;
+        },
+        dragend: (view) => {
+          setDropIndicator(view, null);
+          return false;
+        },
+      },
+      // 把文档里已有的图片拖到另一张图片上：自动贴到它的左/右并排成栏（最多 4 栏）
+      handleDrop: (view, event, slice, moved) => {
+        setDropIndicator(view, null);
+        if (!isDraggingImage(view)) return false;
+        const dragEvent = event as DragEvent;
+        const target = findImageDropTarget(view, dragEvent.clientX, dragEvent.clientY);
+        if (!target) return false;
+        // 拖回自己身上、或目标所在行已经满 4 张：吞掉这次落点，不改文档
+        if (target.self || target.blocked) return true;
+        const imageNode = slice.content.firstChild;
+        if (!imageNode || imageNode.type.name !== "image") return false;
+        const dragging = view.dragging as null | { node?: NodeSelection };
+        const tr = view.state.tr;
+        if (moved) {
+          if (dragging?.node) {
+            dragging.node.replace(tr);
+          } else if (!view.state.selection.empty) {
+            tr.deleteSelection();
+          } else {
+            return false;
+          }
+        }
+        let insertPos = target.side === "left" ? target.pos : target.pos + 1;
+        insertPos = tr.mapping.map(insertPos);
+        tr.replaceRangeWith(insertPos, insertPos, imageNode);
+        tr.setSelection(NodeSelection.create(tr.doc, insertPos));
+        view.dispatch(tr.scrollIntoView().setMeta("uiEvent", "drop"));
+        view.focus();
+        return true;
       },
     },
     onUpdate: ({ editor }) => {
@@ -331,42 +706,6 @@ export default function TiptapEditorBox({
     input.click();
   };
 
-  const addImageGrid = () => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = "image/*";
-    input.multiple = true;
-    input.onchange = () => {
-      const files = Array.from(input.files ?? []).slice(0, 4);
-      if (!files.length) return;
-      void (async () => {
-        const uploaded: { url: string; name: string }[] = [];
-        for (const file of files) {
-          const url = await uploadImage(file);
-          if (url) uploaded.push({ url, name: file.name });
-        }
-        if (uploaded.length && editor?.isDestroyed !== true) {
-          // 每张图片各占一个段落；保存后 getMarkdown() 写成连续图片行，
-          // 阅读页据此渲染成一行网格。一次性插入完整节点数组，避免链式插入位置错乱。
-          const nodes = uploaded.flatMap((item) => [
-            {
-              type: "image",
-              attrs: { src: item.url, alt: item.name, align: "left" },
-            },
-            { type: "paragraph" },
-          ]);
-          editor.chain().focus().insertContent(nodes).run();
-          onNotifyRef.current(
-            uploaded.length < 2
-              ? "已插入 1 张图片；再多放几张就会排成一行网格。"
-              : `已插入 ${uploaded.length} 张图片，阅读页会排成一行网格。`,
-          );
-        }
-      })();
-    };
-    input.click();
-  };
-
   const setLink = () => {
     const previous = editor.getAttributes("link").href as string | undefined;
     const url = window.prompt("输入链接地址", previous ?? "https://");
@@ -383,6 +722,7 @@ export default function TiptapEditorBox({
   );
   const tableActive = editor.isActive("table");
   const imageSelected = editor.isActive("image");
+  const imageInRow = imageSelected && selectionInImageRow(editor.state);
   const imageAlign = String(editor.getAttributes("image").align ?? "left");
   const setImageAlign = (align: ImageAlign) => {
     if (!imageSelected) return;
@@ -396,6 +736,8 @@ export default function TiptapEditorBox({
       .updateAttributes("image", { width: null, height: null, align: "left" })
       .run();
   };
+  const codeSelected = editor.isActive("codeBlock");
+  const codeLanguage = String(editor.getAttributes("codeBlock").language ?? "");
 
   return (
     <div className="ttp-editor">
@@ -587,36 +929,40 @@ export default function TiptapEditorBox({
           )}
         </div>
         <div className="ttp-tb-group">
-          <ToolButton title="插入图片" onClick={addImage}>
+          <ToolButton title="插入图片（再拖动到另一张图上即可并排分栏）" onClick={addImage}>
             <ImageIcon size={16} />
-          </ToolButton>
-          <ToolButton title="插入图片网格（一次最多4张，横排对齐）" onClick={addImageGrid}>
-            <Images size={16} />
           </ToolButton>
         </div>
         <div className="ttp-tb-group">
           <ToolButton
-            title="图片左对齐"
+            title={imageInRow ? "分栏里的图片按栏等宽，不能单独调对齐" : "图片左对齐"}
+            disabled={imageInRow}
             active={imageSelected && imageAlign === "left"}
             onClick={() => setImageAlign("left")}
           >
             <AlignLeft size={16} />
           </ToolButton>
           <ToolButton
-            title="图片居中"
+            title={imageInRow ? "分栏里的图片按栏等宽，不能单独调对齐" : "图片居中"}
+            disabled={imageInRow}
             active={imageSelected && imageAlign === "center"}
             onClick={() => setImageAlign("center")}
           >
             <AlignCenter size={16} />
           </ToolButton>
           <ToolButton
-            title="图片右对齐"
+            title={imageInRow ? "分栏里的图片按栏等宽，不能单独调对齐" : "图片右对齐"}
+            disabled={imageInRow}
             active={imageSelected && imageAlign === "right"}
             onClick={() => setImageAlign("right")}
           >
             <AlignRight size={16} />
           </ToolButton>
-          <ToolButton title="图片恢复原尺寸" onClick={resetImageSize}>
+          <ToolButton
+            title={imageInRow ? "分栏里的图片按栏平均分宽，不能单独调整大小" : "图片恢复原尺寸"}
+            disabled={imageInRow}
+            onClick={resetImageSize}
+          >
             <RotateCcw size={15} />
           </ToolButton>
         </div>
@@ -643,6 +989,25 @@ export default function TiptapEditorBox({
             <AlignRight size={16} />
           </ToolButton>
         </div>
+        {codeSelected && (
+          <div className="ttp-tb-group ttp-code-lang">
+            <span>代码语言</span>
+            <input
+              value={codeLanguage}
+              placeholder="如 bash、python"
+              aria-label="代码语言，显示在代码块左上角"
+              onChange={(e) =>
+                editor
+                  .chain()
+                  .focus()
+                  .updateAttributes("codeBlock", {
+                    language: e.target.value.trim() || null,
+                  })
+                  .run()
+              }
+            />
+          </div>
+        )}
       </div>
 
       <BubbleMenu editor={editor} className="ttp-bubble">
@@ -684,7 +1049,7 @@ export default function TiptapEditorBox({
       <div className="ttp-statusbar">
         <span>{chars} 字</span>
         <span className="ttp-status-hint">
-          选中图片可拖右下角缩放 · 左/中/右对齐 · Ctrl+V 粘贴图片
+          把图片拖到另一张图上即可并排分栏（最多 4 栏）· 单图可拖右下角缩放 · Ctrl+V 粘贴图片
         </span>
       </div>
     </div>

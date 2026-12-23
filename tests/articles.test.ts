@@ -19,6 +19,7 @@ test("纯文字可无封面和标题，兼容旧日期并校验新时间戳", ()
     date: "2026-10-03T11:24:36.123Z",
     category: "",
     tags: [],
+    attachments: [],
   };
   assert.deepEqual(articleSchema.parse(article), article);
   assert.equal(

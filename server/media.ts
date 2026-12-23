@@ -153,6 +153,23 @@ export async function importImage(
     throw new HttpError(400, "图片无法解码或尺寸过大，请更换文件。");
   }
 }
+export async function importAttachment(
+  db: DatabaseSync,
+  uploads: string,
+  path: string,
+  originalName: string,
+  mime: string,
+) {
+  const id = randomUUID();
+  const filename = `${id}.bin`;
+  await mkdir(uploads, { recursive: true });
+  await copyFile(path, join(uploads, filename));
+  db.prepare(
+    "INSERT INTO media(id,kind,filename,mime,width,height) VALUES(?,?,?,?,?,?)",
+  ).run(id, "attachment", filename, mime || "application/octet-stream", null, null);
+  return { id, name: originalName };
+}
+
 export async function importAudio(
   db: DatabaseSync,
   uploads: string,

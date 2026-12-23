@@ -2049,10 +2049,10 @@ img.project-cover {
   margin-left: auto;
   margin-right: 0;
 }
-/* 多行图片网格：一行最多 4 张，等宽等高对齐 */
+/* 连续图片分栏：按实际张数 2–4 栏等宽等高对齐 */
 .prose .img-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
   gap: 10px;
   margin: 16px 0;
 }
@@ -2422,6 +2422,84 @@ img.project-cover {
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--theme-panel, #fff);
+}
+/* 文章附件下载区：右侧固定卡片，和左侧目录对称 */
+.article-attachments {
+  position: fixed;
+  right: 28px;
+  top: 112px;
+  z-index: 5;
+  width: 250px;
+  max-height: calc(100vh - 150px);
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--theme-panel, #fff);
+}
+.article-attachments-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--theme-muted, #717c62);
+  font-size: 12px;
+}
+.article-attachments-head strong {
+  font-size: 13px;
+  color: var(--ink);
+}
+.article-attachments-head small {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--theme-soft, #f0f1ea);
+  font-size: 11px;
+}
+.article-attachments-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 6px;
+}
+.article-attachments-empty {
+  margin: 12px 0 2px;
+  font-size: 11px;
+  color: var(--theme-muted, #98a087);
+}
+.article-attachment-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--theme-muted, #717c62);
+}
+.article-attachment-item:last-child {
+  border-bottom: 0;
+}
+.article-attachment-item:hover {
+  color: #6f8a17;
+}
+.article-attachment-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.article-attachment-item small {
+  flex-shrink: 0;
+  font-size: 10px;
+}
+.article-attachments-inline {
+  display: none;
+}
+@media (max-width: 1240px) {
+  .article-attachments {
+    display: none;
+  }
 }
 .article-toc-head {
   display: flex;
@@ -3210,6 +3288,11 @@ img.project-cover {
 .article-card-stats .share-trigger-stat:hover {
   background: none;
   color: #6f8a17;
+}
+/* 卡片统计行里的「编辑」直达该篇文章的编辑页 */
+.article-card-stats .edit-trigger {
+  padding: 2px 7px;
+  font-size: 10px;
 }
 .dialog.share-dialog {
   width: min(420px, calc(100% - 30px));
@@ -5746,6 +5829,12 @@ body:has(.admin-bar) .toast {
 .section-content .reading-view {
   max-width: 860px;
   padding-bottom: 32px;
+}
+/* 有附件卡时正文整体缩窄，给两侧浮层（目录 / 附件）留出空间 */
+@media (min-width: 1241px) {
+  .section-content:has(.article-attachments) .reading-view {
+    max-width: 720px;
+  }
 }
 .section-content .reading-cover {
   height: clamp(240px, 36svh, 400px);

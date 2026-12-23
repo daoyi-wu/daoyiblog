@@ -25,6 +25,7 @@ import {
   HttpError,
   importAudio,
   importImage,
+  importAttachment,
   createAudioCoverReader,
 } from "./media.js";
 import { readHome } from "./db.js";
@@ -151,7 +152,7 @@ export function createApp(db: DatabaseSync, o: AppOptions) {
         400,
         input.error.issues[0]?.message || "请检查内容格式。",
       );
-    let refs: Map<string, "image" | "audio">;
+    let refs: Map<string, "image" | "audio" | "attachment">;
     try {
       refs = referencedMedia(input.data.content);
     } catch {
@@ -468,6 +469,7 @@ export function createApp(db: DatabaseSync, o: AppOptions) {
   mkdirSync(incoming, { recursive: true });
   const IMAGE_MAX = 20 * 1024 * 1024; // 图片上限 20 MB
   const AUDIO_MAX = 600 * 1024 * 1024; // 音频上限 600 MB（容纳约 500 MB 的单个文件）
+  const ATTACHMENT_MAX = 500 * 1024 * 1024; // 附件上限 500 MB
   const upload = multer({
     dest: incoming,
     limits: { fileSize: AUDIO_MAX, files: 1, fields: 2 },
@@ -480,14 +482,34 @@ export function createApp(db: DatabaseSync, o: AppOptions) {
       if (!req.file) throw new HttpError(400, "请选择文件。");
       try {
         const kind = req.query.kind;
-        if (!["image", "audio"].includes(String(kind)))
-          throw new HttpError(400, "请选择图片或音乐素材。");
+        if (!["image", "audio", "attachment"].includes(String(kind)))
+          throw new HttpError(400, "请选择图片、音乐或附件素材。");
         if (kind === "image" && req.file.size > IMAGE_MAX)
           throw new HttpError(400, "图片不能超过 20 MB。");
-        const id =
-          kind === "audio"
-            ? await importAudio(db, o.uploads, req.file.path)
-            : await importImage(db, o.uploads, req.file.path);
+        if (kind === "attachment" && req.file.size > ATTACHMENT_MAX)
+          throw new HttpError(400, "单个附件不能超过 500 MB。");
+        let id: string;
+        let attachmentName: string | undefined;
+        if (kind === "audio") {
+          id = await importAudio(db, o.uploads, req.file.path);
+        } else if (kind === "attachment") {
+          // multer 按 latin1 解析 filename，中文名需转回 UTF-8
+          const rawName = req.file.originalname || "附件";
+          const originalName = /[\u0080-\u00ff]/.test(rawName)
+            ? Buffer.from(rawName, "latin1").toString("utf8")
+            : rawName;
+          const imported = await importAttachment(
+            db,
+            o.uploads,
+            req.file.path,
+            originalName,
+            req.file.mimetype,
+          );
+          id = imported.id;
+          attachmentName = imported.name;
+        } else {
+          id = await importImage(db, o.uploads, req.file.path);
+        }
         const row = db
           .prepare("SELECT duration FROM media WHERE id=?")
           .get(id)!;
@@ -495,6 +517,8 @@ export function createApp(db: DatabaseSync, o: AppOptions) {
           id,
           kind,
           url: `/api/media/${id}`,
+          ...(attachmentName ? { name: attachmentName } : {}),
+          ...(req.file.size ? { size: req.file.size } : {}),
           ...(row.duration ? { duration: Number(row.duration) } : {}),
         });
       } finally {
@@ -520,6 +544,19 @@ export function createApp(db: DatabaseSync, o: AppOptions) {
     if (req.query.size === "thumb" && row.kind === "audio" && !thumb)
       throw new HttpError(404, "这首音乐没有内嵌封面。");
     res.setHeader("Content-Type", String(thumb ? "image/webp" : row.mime));
+    // 附件下载：带原始文件名，强制浏览器保存而不是打开
+    if (req.query.download === "1") {
+      const home = readHome(db).content;
+      const attachment = home.articles
+        .flatMap((article) => article.attachments || [])
+        .find((item) => item.id === req.params.id);
+      const fallback = String(row.filename).replace(/\.bin$/, "");
+      const safeName = (attachment?.name || fallback).replace(/[\r\n"\\]/g, "_");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename*=UTF-8''${encodeURIComponent(safeName)}`,
+      );
+    }
     // Published media uses immutable UUID URLs. Draft-only uploads stay private.
     res.setHeader(
       "Cache-Control",

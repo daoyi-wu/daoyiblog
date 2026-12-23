@@ -45,16 +45,21 @@ test("目录标题去掉行内 Markdown 标记，正文标题保留加粗", () =
   assert.match(html, /<h2[^>]*><strong>（一）基本的前置概念<\/strong><\/h2>/);
 });
 
-test("连续图片行渲染成一行网格，单张图片仍走普通段落", () => {
+test("连续图片行按实际张数分栏（2–4 栏），单张图片仍走普通段落", () => {
   const { html } = parseMarkdown(
     "![一](/api/media/a)\n![二](/api/media/b)\n![三](/api/media/c)\n![四](/api/media/d)\n![五](/api/media/e)\n",
   );
-  assert.equal((html.match(/<div class="img-grid">/g) || []).length, 1);
+  // 5 张 → 一行 4 栏 + 折行后的 1 张单图
+  assert.equal((html.match(/<div class="img-grid"/g) || []).length, 1);
+  assert.match(html, /<div class="img-grid" style="--cols:4">/);
   assert.equal((html.match(/<img /g) || []).length, 5);
-  assert.match(html, /<div class="img-grid"><img src="\/api\/media\/a" alt="一" loading="lazy" \/>/);
+  assert.match(html, /<div class="img-grid" style="--cols:4"><img src="\/api\/media\/a" alt="一" loading="lazy" \/>/);
+  assert.equal(parseMarkdown("![一](/api/media/a)\n![二](/api/media/b)").html.match(/--cols:2/)?.[0], "--cols:2");
+  assert.equal(parseMarkdown("![一](/api/media/a)\n![二](/api/media/b)\n![三](/api/media/c)").html.match(/--cols:3/)?.[0], "--cols:3");
   // 编辑器保存时图片之间夹多个空行，仍视为同一网格
   const spaced = parseMarkdown("![一](/api/media/a)\n\n\n\n![二](/api/media/b)").html;
-  assert.equal((spaced.match(/<div class="img-grid">/g) || []).length, 1);
+  assert.equal((spaced.match(/<div class="img-grid"/g) || []).length, 1);
+  assert.match(spaced, /--cols:2/);
   assert.equal((spaced.match(/<img /g) || []).length, 2);
   // 图片之间隔了正文则不合并
   const split = parseMarkdown("![一](/api/media/a)\n\n一段正文\n\n![二](/api/media/b)").html;

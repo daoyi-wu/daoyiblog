@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowUpRight } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Paperclip, Download } from "lucide-react";
 import { useSite } from "../store";
 import { mediaUrl } from "../../../shared/model";
 import { Dialog, SafeImage, Empty, Cat, EditButton } from "./Common";
@@ -130,12 +130,14 @@ export function ContentPage({
   query,
   onSelect,
   onEdit,
+  onEditArticle,
 }: {
   panel: Section;
   id?: string;
   query?: string;
   onSelect: (id: string) => void;
   onEdit: () => void;
+  onEditArticle: (articleId: string) => void;
 }) {
   const { content } = useSite();
   const info = sectionInfoFor(content!)[panel];
@@ -165,10 +167,12 @@ export function ContentPage({
             <span className="section-count">
               {String(content![panel].length).padStart(2, "0")} {info.unit}
             </span>
-            <EditButton
-              onClick={onEdit}
-              label={`编辑${panel === "articles" ? "文章" : content!.labels.nav[panel]}`}
-            />
+            {panel !== "articles" && (
+              <EditButton
+                onClick={onEdit}
+                label={`编辑${content!.labels.nav[panel]}`}
+              />
+            )}
           </div>
         </header>
       )}
@@ -179,6 +183,7 @@ export function ContentPage({
           query={query}
           onSelect={onSelect}
           onEdit={onEdit}
+          onEditArticle={onEditArticle}
         />
       </div>
     </>
@@ -227,12 +232,14 @@ function ContentBody({
   query: articleQuery,
   onSelect,
   onEdit,
+  onEditArticle,
 }: {
   panel: Panel;
   id?: string;
   query?: string;
   onSelect?: (id: string) => void;
   onEdit?: () => void;
+  onEditArticle?: (articleId: string) => void;
 }) {
   const { content, editing } = useSite();
   const { metrics } = useArticleMetrics();
@@ -312,7 +319,13 @@ function ContentBody({
       <div className="reading-toolbar-actions">
         {onEdit && (
           <EditButton
-            onClick={onEdit}
+            onClick={() => {
+              if (panel === "articles" && article && onEditArticle) {
+                onEditArticle(article.id);
+                return;
+              }
+              onEdit();
+            }}
             label={
               panel === "articles"
                 ? "编辑文章"
@@ -328,6 +341,34 @@ function ContentBody({
   return (
     <>
       {article && <ArticleToc headings={articleMarkdown.headings} />}
+      {article && (
+        <aside className="article-attachments" aria-label="文章附件">
+          <div className="article-attachments-head">
+            <Paperclip size={14} />
+            <strong>附件下载</strong>
+            <small>{article.attachments?.length || 0}</small>
+          </div>
+          <div className="article-attachments-list">
+            {(article.attachments || []).map((item) => (
+              <a
+                key={item.id}
+                className="article-attachment-item"
+                href={`/api/media/${encodeURIComponent(item.id)}?download=1`}
+                download
+              >
+                <span className="article-attachment-name" title={item.name}>
+                  {item.name}
+                </span>
+                <small>{(item.size / 1024 / 1024).toFixed(1)} MB</small>
+                <Download size={14} />
+              </a>
+            ))}
+          </div>
+          {!(article.attachments || []).length && (
+            <p className="article-attachments-empty">暂无附件</p>
+          )}
+        </aside>
+      )}
       {panel === "friends" && <Friends />}
       {panel === "photos" && (
         <Album
@@ -478,6 +519,12 @@ function ContentBody({
                           <span>点赞 {metrics?.likes[a.id] || 0}</span>
                           <span>评论 {metrics?.comments[a.id] || 0}</span>
                           <ArticleShareButton article={a} variant="stat" />
+                          {onEditArticle && (
+                            <EditButton
+                              onClick={() => onEditArticle(a.id)}
+                              label={`编辑文章《${a.title.trim() || "未命名文字"}》`}
+                            />
+                          )}
                         </div>
                         <div className="article-byline">
                           <span>{a.author.trim() || content!.profile.name}</span>
