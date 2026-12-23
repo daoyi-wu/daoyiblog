@@ -121,6 +121,8 @@ button:hover:not(:disabled) {
 .site-header {
   height: 68px;
   flex-shrink: 0;
+  position: relative;
+  z-index: 20;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1799,11 +1801,11 @@ img.project-cover {
 /* 文章阅读页：返回行冻结在顶部，透明无底色，与站点 UI 保持一致 */
 .reading-toolbar.reading-toolbar-frozen {
   position: fixed;
-  top: 68px;
+  top: var(--header-h, 68px);
   left: 0;
   right: 0;
   z-index: 12;
-  height: 52px;
+  height: var(--reading-bar-h, 52px);
   margin-bottom: 0;
   padding: 0 clamp(10px, 2.4vw, 46px);
 }
@@ -2544,6 +2546,9 @@ img.project-cover {
 }
 /* 阅读页三栏：目录 / 正文 / 附件顶部齐平，辅助栏吸附滚动但不越过页脚分栏线 */
 :root {
+  /* 头部真实高度（App.tsx 用 ResizeObserver 同步）与冻结返回行高度 */
+  --header-h: 68px;
+  --reading-bar-h: 52px;
   /* 相对滚动容器 #main（位于 68px 顶栏下方）：冻结行 52px + 8px 间距 */
   --reading-sticky-top: 60px;
   --reading-footer-h: 44px;
@@ -2565,7 +2570,7 @@ img.project-cover {
   }
 }
 .section-content.section-detail:has(.reading-toolbar-frozen) {
-  padding-top: 56px;
+  padding-top: calc(var(--reading-bar-h, 52px) + 4px);
 }
 .article-toc,
 .article-attachments {
@@ -4885,6 +4890,23 @@ body:has(.admin-bar) .toast {
   .site-header nav a {
     font-size: 13px;
     padding: 10px 5px 15px;
+  }
+  /* 移动端：冻结返回行收紧；搜索展开时占满第一行，避免换行后被冻结行遮挡 */
+  :root {
+    --reading-bar-h: 40px;
+  }
+  .site-header:has(.header-search.open) .brand,
+  .site-header:has(.header-search.open) .header-contact > .button {
+    display: none;
+  }
+  .site-header:has(.header-search.open) .header-contact {
+    width: 100%;
+    margin-left: 0;
+  }
+  .header-search.open,
+  .header-search.open:has(.header-search-hits) {
+    flex: 1;
+    width: auto;
   }
   .bento-grid {
     grid-template-columns: minmax(0, 1fr);

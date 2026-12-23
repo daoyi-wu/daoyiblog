@@ -107,6 +107,25 @@ export default function App() {
   const [inbox, setInbox] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const headerRef = useRef<HTMLElement>(null);
+  // 冻结返回行跟随真实头部高度（移动端头部会换行、搜索展开时高度也会变化）
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    const sync = () =>
+      document.documentElement.style.setProperty(
+        "--header-h",
+        `${Math.round(header.getBoundingClientRect().height)}px`,
+      );
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(header);
+    window.addEventListener("resize", sync);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", sync);
+    };
+  }, [Boolean(content)]);
   useEffect(() => {
     // 文章编辑在独立页，draft 由该页自己建立，别在这里清掉。
     if (!editing) setEditor((current) => (current === "articles" ? current : null));
@@ -326,7 +345,7 @@ export default function App() {
           }}
           onPassword={() => setPasswordOpen(true)}
         />
-        <header className="site-header">
+        <header className="site-header" ref={headerRef}>
           <a
             className="brand"
             aria-label={`${content.profile.name} 首页`}

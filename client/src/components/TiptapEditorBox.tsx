@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
-import { Extension, type NodeViewRendererProps } from "@tiptap/core";
+import { Extension, InputRule, type NodeViewRendererProps } from "@tiptap/core";
 import { NodeSelection, Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type { Node as ProseMirrorNode, Slice } from "@tiptap/pm/model";
@@ -118,6 +118,9 @@ function isMarkdownText(text: string) {
   if (/\[[^\]\n]+\]\([^)]+\)/.test(text)) return true;
   // 代码块围栏
   if (/^```/m.test(text)) return true;
+  // 公式：行内 $...$ 与独立行 $$...$$（排除纯金额 $100$）
+  if (/(?<!\$)\$(?!\d+\$)([^\d$\n][^$\n]*|\d[^$\n]*[^\d\s$])\$(?!\$)/.test(text)) return true;
+  if (/\$\$/.test(text)) return true;
   return isMarkdownTable(text);
 }
 
@@ -146,6 +149,50 @@ type DropTargetInfo = {
   self: boolean;
 };
 
+/** 行内公式输入规则：优先标准 $...$，并兼容旧习惯 $$...$$（行内） */
+const findInlineMathInput = (text: string) => {
+  const single = /\$([^$\n]+)\$(?!\$)/g;
+  let match = single.exec(text);
+  while (match !== null) {
+    if (match.index === 0 || text[match.index - 1] !== "$") {
+      return { index: match.index, text: match[0], data: { latex: match[1] } };
+    }
+    match = single.exec(text);
+  }
+  const double = /\$\$([^$\n]+)\$\$(?!\$)/g;
+  match = double.exec(text);
+  while (match !== null) {
+    // 独占一行的 $$...$$ 交给块公式规则，避免被行内规则抢先吃掉
+    const standalone = match.index === 0 && match[0].length === text.length;
+    if (!standalone && (match.index === 0 || text[match.index - 1] !== "$")) {
+      return { index: match.index, text: match[0], data: { latex: match[1] } };
+    }
+    match = double.exec(text);
+  }
+  return null;
+};
+
+/** 行内公式：补上标准 $...$ 的即时渲染，兼容 $$...$$；序列化仍是 $...$ */
+const BlogInlineMath = InlineMath.extend({
+  addInputRules() {
+    return [
+      new InputRule({
+        find: findInlineMathInput,
+        handler: ({ state, range, match }) => {
+          const latex = (match.data as { latex?: string } | undefined)?.latex;
+          if (typeof latex !== "string" || !latex.trim()) return null;
+          if (state.selection.$from.parent.type.name === "codeBlock") return null;
+          state.tr.replaceWith(
+            range.from,
+            range.to,
+            this.type.create({ latex: latex.trim() }),
+          );
+        },
+      }),
+    ];
+  },
+});
+
 /** 独立行公式：官方 BlockMath 的 markdownTokenizer 只支持单行 $$...$$，这里补上多行写法 */
 const BlogBlockMath = BlockMath.extend({
   markdownTokenizer: {
@@ -163,6 +210,37 @@ const BlogBlockMath = BlockMath.extend({
       }
       return undefined;
     },
+  },
+  addInputRules() {
+    return [
+      // 独占一行的 $$公式$$ 即时渲染为块公式（官方只支持 $$$公式$$$）
+      new InputRule({
+        find: /^\$\$([^$\n]+)\$\$$/,
+        handler: ({ state, range, match }) => {
+          const latex = match[1]?.trim();
+          if (!latex) return null;
+          const $from = state.doc.resolve(range.from);
+          const replacement =
+            $from.depth > 0 &&
+            $from.parent.isTextblock &&
+            range.from === $from.start() &&
+            range.to === $from.end() &&
+            $from.node(-1).canReplaceWith(
+              $from.index(-1),
+              $from.indexAfter(-1),
+              this.type,
+            )
+              ? { from: $from.before(), to: $from.after() }
+              : range;
+          state.tr.replaceWith(
+            replacement.from,
+            replacement.to,
+            this.type.create({ latex }),
+          );
+        },
+      }),
+      ...(this.parent?.() ?? []),
+    ];
   },
 });
 
@@ -876,11 +954,11 @@ export default function TiptapEditorBox({
       ColoredTextStyle,
       Color,
       Highlight,
-      InlineMath.configure({
-        katexOptions: { throwOnError: false, displayMode: false, strict: false },
-      }),
       BlogBlockMath.configure({
         katexOptions: { throwOnError: false, displayMode: true, strict: false },
+      }),
+      BlogInlineMath.configure({
+        katexOptions: { throwOnError: false, displayMode: false, strict: false },
       }),
       Superscript,
       Subscript,
