@@ -69,6 +69,7 @@ function inlineMarkdown(value: string) {
     /\\\[([^\]]+?)\\\]\(\[(https?:\/\/[^\s)\]]+)\)\]\((https?:\/\/[^\s)]+)\)/g,
     (_m, text: string, _inner: string, url: string) => `[${text}](${url})`,
   );
+  const codeSpans: string[] = [];
   return escapeHtml(normalized)
     .replace(
       /!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;([^&]*)&quot;)?\)/g,
@@ -87,9 +88,19 @@ function inlineMarkdown(value: string) {
       },
     )
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
-    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    // 行内代码先换成占位符，避免代码里的 == / * 被后面的行内格式误伤
+    .replace(/`([^`]+)`/g, (_match, code: string) => {
+      codeSpans.push(`<code>${code}</code>`);
+      return `\uE000${codeSpans.length - 1}\uE001`;
+    })
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>");
+    .replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>")
+    // 编辑器的高亮（Tiptap Highlight）导出为 ==文字==，阅读页对应 <mark>
+    .replace(/==(.+?)==/g, "<mark>$1</mark>")
+    .replace(
+      /\uE000(\d+)\uE001/g,
+      (_match, index: string) => codeSpans[Number(index)] ?? "",
+    );
 }
 
 function decodeEntities(value: string) {

@@ -2327,6 +2327,17 @@ img.project-cover {
   border-radius: 2px;
   padding: 0 1px;
 }
+/* 阅读页高亮（编辑器 Highlight 导出的 ==文字== → <mark>）：酒红字 + 站点柔和底色 */
+.prose mark:not(.article-search-hit) {
+  background: var(--theme-soft, #f0f1ea);
+  color: #8f2f43;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-weight: 500;
+}
+:root[data-theme="midnight"] .prose mark:not(.article-search-hit) {
+  color: #e8909f;
+}
 .article-archive {
   display: grid;
   grid-template-columns: 240px minmax(0, 720px) 300px;

@@ -48,6 +48,14 @@ test("表格单元格列宽与居中可共存", () => {
   assert.match(html, /<th style="text-align:center">表头<\/th>/);
 });
 
+test("高亮 ==文字== 在阅读页渲染为 mark，行内代码里的 == 不受影响", () => {
+  const { html } = parseMarkdown("==重点内容== 与 `a == b` 还有 x === y");
+  assert.match(html, /<mark>重点内容<\/mark>/);
+  assert.match(html, /<code>a == b<\/code>/);
+  assert.doesNotMatch(html, /<mark>[^<]*a == b/);
+  assert.match(html, /x === y/);
+});
+
 test("标题 1-6 级都能解析并进入目录", () => {
   const { html, headings } = parseMarkdown(
     "# 一\n\n## 二\n\n### 三\n\n#### 四\n\n##### 五\n\n###### 六",
