@@ -3005,13 +3005,20 @@ img.project-cover {
 }
 /* 文章页个人卡片：新增职位·城市行与彩色 tag 行（卡片尺寸不变） */
 .article-author-role {
-  margin-top: 18px;
+  display: flex;
+  align-items: baseline;
+  gap: 1.4em;
+  margin-top: 14px;
   font-size: 11px;
   line-height: 1.5;
   color: var(--theme-muted, #7b826f);
 }
+.article-author-role strong {
+  font-weight: 600;
+  color: inherit;
+}
 .article-author-tags {
-  margin-top: 8px;
+  margin-top: 12px;
   margin-bottom: 0;
   gap: 5px;
 }
@@ -3054,7 +3061,7 @@ img.project-cover {
   grid-template-columns: 0.8fr 0.8fr 0.8fr 1.6fr;
   gap: 2px;
   margin-top: auto;
-  padding-top: 12px;
+  padding-top: 14px;
   text-align: center;
 }
 .article-nav-stats span {

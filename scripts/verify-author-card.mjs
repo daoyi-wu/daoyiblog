@@ -64,7 +64,6 @@ try {
   await delay(300);
 
   const card = await page.locator(".article-author-card").evaluate((el) => {
-    const role = el.querySelector(".article-author-role")?.textContent?.trim() || "";
     const tags = Array.from(el.querySelectorAll(".author-tag-row .author-tag")).map((t) => ({
       text: t.textContent.trim(),
       bg: getComputedStyle(t).backgroundColor,
@@ -75,15 +74,39 @@ try {
       smallLines: s.querySelector("small")?.getClientRects().length,
     }));
     const statsStyle = getComputedStyle(el.querySelector(".article-nav-stats"));
+    const roleEl = el.querySelector(".article-author-role");
+    const roleStrong = roleEl?.querySelector("strong");
+    const roleSpan = roleEl?.querySelector("span");
+    const roleStyle = roleEl ? getComputedStyle(roleEl) : null;
+    const rect = (s) => { const n = el.querySelector(s); if (!n) return null; const b = n.getBoundingClientRect(); return { y: Math.round(b.y), h: Math.round(b.height), bottom: Math.round(b.bottom) }; };
     return {
       height: Math.round(el.getBoundingClientRect().height),
       profileText: el.querySelector(".article-author-profile")?.textContent?.trim(),
-      role, tags, stats,
+      role: roleEl?.textContent?.trim() || "",
+      roleName: roleStrong?.textContent?.trim() || "",
+      roleCity: roleSpan?.textContent?.trim() || "",
+      roleWeight: roleStrong ? getComputedStyle(roleStrong).fontWeight : null,
+      roleColor: roleStrong ? getComputedStyle(roleStrong).color : null,
+      rolePlainColor: roleSpan ? getComputedStyle(roleSpan).color : null,
+      roleGap: roleStyle?.gap,
+      gaps: {
+        profileToRole: rect(".article-author-role").y - rect(".article-author-profile").bottom,
+        roleToTags: rect(".article-author-tags").y - rect(".article-author-role").bottom,
+        tagsToStats: rect(".article-nav-stats").y - rect(".article-author-tags").bottom,
+      },
+      tags, stats,
       statsBorderTop: statsStyle.borderTopWidth,
       statsBorderBottom: statsStyle.borderBottomWidth,
     };
   });
-  assert.equal(card.role, "HRIS / 项目经理 · 上海", "职位·城市行应正确显示");
+  assert.equal(card.roleName, "HRIS / 项目经理", "职位应单独显示");
+  assert.equal(card.roleCity, "上海", "城市应单独显示");
+  assert.ok(!card.role.includes("·"), "职位与城市之间不应有圆点");
+  assert.equal(card.roleWeight, "600", "职位应加粗");
+  assert.equal(card.roleColor, card.rolePlainColor, "职位颜色应与城市一致，不变色");
+  assert.ok(parseFloat(card.roleGap) >= 12, `职位与城市之间应有约 3 字符空格，实际 ${card.roleGap}`);
+  const gapVals = Object.values(card.gaps);
+  assert.ok(Math.max(...gapVals) - Math.min(...gapVals) <= 3, `三行间距应基本均匀：${JSON.stringify(card.gaps)}`);
   assert.equal(card.tags.length, 4, "应展示 4 个 tag");
   assert.deepEqual(card.tags.map((t) => t.text), ["FDE", "算法", "HR", "AI"]);
   assert.equal(new Set(card.tags.map((t) => t.bg)).size, 4, "4 个 tag 底色应各不相同");

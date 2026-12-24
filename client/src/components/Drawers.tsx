@@ -499,15 +499,16 @@ function ContentBody({
                     </div>
                   </div>
                   {(() => {
-                    const roleCity = [
-                      content!.profile.role,
-                      content!.profile.city || content!.location.name,
-                    ]
-                      .map((part) => part?.trim())
-                      .filter(Boolean)
-                      .join(" · ");
-                    return roleCity ? (
-                      <div className="article-author-role">{roleCity}</div>
+                    const role = content!.profile.role?.trim() || "";
+                    const city =
+                      content!.profile.city?.trim() ||
+                      content!.location.name?.trim() ||
+                      "";
+                    return role || city ? (
+                      <div className="article-author-role">
+                        {role && <strong>{role}</strong>}
+                        {city && <span>{city}</span>}
+                      </div>
                     ) : null;
                   })()}
                   {(content!.profile.tags || []).length > 0 && (
