@@ -5925,6 +5925,10 @@ body:has(.admin-bar) .toast {
   border-radius: 12px;
   padding: 26px;
   overflow: hidden;
+  /* 禁用 button 默认内容垂直居中，短内容卡片不与相邻卡片错位 */
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
 }
 .section-content .project-list > button:hover {
   border-color: var(--theme-accent-line, #aebd88);
