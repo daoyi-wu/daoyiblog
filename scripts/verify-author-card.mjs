@@ -47,7 +47,7 @@ try {
   await page.getByLabel("职位（文章页个人卡片）").fill("HRIS / 项目经理");
   await page.getByLabel(/城市（文章页个人卡片/).fill("上海");
   const tagInput = page.locator(".editor-tags-field input");
-  for (const tag of ["HR数字化", "AI 实践", "产品经理", "第四个标签"]) {
+  for (const tag of ["FDE", "算法", "HR", "AI"]) {
     await tagInput.fill(tag);
     await tagInput.press("Enter");
   }
@@ -72,6 +72,7 @@ try {
     const stats = Array.from(el.querySelectorAll(".article-nav-stats > span")).map((s) => ({
       b: s.querySelector("b")?.textContent?.trim(),
       small: s.querySelector("small")?.textContent?.trim(),
+      smallLines: s.querySelector("small")?.getClientRects().length,
     }));
     const statsStyle = getComputedStyle(el.querySelector(".article-nav-stats"));
     return {
@@ -83,11 +84,12 @@ try {
     };
   });
   assert.equal(card.role, "HRIS / 项目经理 · 上海", "职位·城市行应正确显示");
-  assert.equal(card.tags.length, 3, "最多展示 3 个 tag");
-  assert.deepEqual(card.tags.map((t) => t.text), ["HR数字化", "AI 实践", "产品经理"]);
-  assert.equal(new Set(card.tags.map((t) => t.bg)).size, 3, "3 个 tag 底色应各不相同");
+  assert.equal(card.tags.length, 4, "应展示 4 个 tag");
+  assert.deepEqual(card.tags.map((t) => t.text), ["FDE", "算法", "HR", "AI"]);
+  assert.equal(new Set(card.tags.map((t) => t.bg)).size, 4, "4 个 tag 底色应各不相同");
   assert.match(card.stats[3].b || "", /^\d+\.\d{2}$/, "第 4 项应为两位小数");
-  assert.equal(card.stats[3].small, "总字数（万）");
+  assert.equal(card.stats[3].small, "总字数(万)");
+  assert.equal(card.stats[3].smallLines, 1, "总字数(万) 应单行不换行");
   const expected = (
     savedHome.content.articles.reduce(
       (sum, a) => sum + `${a.title} ${a.summary} ${a.body}`.replace(/\s/g, "").length,
@@ -97,8 +99,15 @@ try {
   assert.equal(card.stats[3].b, expected, `总字数（万）应为 ${expected}`);
   assert.equal(card.statsBorderTop, "0px", "统计行上边框应取消");
   assert.equal(card.statsBorderBottom, "0px", "统计行下边框应取消");
+  if (process.env.SHOT) {
+    console.log("DIAG layout", JSON.stringify(await page.locator(".article-author-card").evaluate((el) => {
+      const r = (s) => { const n = el.querySelector(s); if (!n) return null; const b = n.getBoundingClientRect(); return { y: Math.round(b.y), h: Math.round(b.height), bottom: Math.round(b.bottom) }; };
+      return { card: r(".article-author-card"), profile: r(".article-author-profile"), role: r(".article-author-role"), tags: r(".article-author-tags"), stats: r(".article-nav-stats") };
+    })));
+    await page.locator(".article-author-card").screenshot({ path: "artifacts/author-card-tune.png" });
+  }
   assert.ok(card.height <= 220, `卡片高度不应明显变大，实际 ${card.height}`);
-  pass("个人卡片方案 A：职位·城市 / 3 色 tag / 总字数（万）/ 去灰线 / 尺寸不变 OK");
+  pass("个人卡片方案 A：职位·城市 / 4 色 tag / 总字数(万)单行 / 去灰线 / 尺寸不变 OK");
 
   // 侧栏条目去上边框 + 右侧数据卡片移除
   const side = await page.evaluate(() => {

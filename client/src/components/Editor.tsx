@@ -714,7 +714,7 @@ function ContentEditor({
                         </button>
                       ))}
                     </div>
-                    <small>这些标签会显示在文章页左侧的博主卡片里，最多展示前 3 个（底色各不相同）。</small>
+                    <small>这些标签会显示在文章页左侧的博主卡片里，最多展示前 4 个（底色各不相同）。</small>
                   </div>
                   {field("xiaohongshu", "小红书主页链接")}
                   {field("wechat", "微信号")}

@@ -3005,7 +3005,7 @@ img.project-cover {
 }
 /* 文章页个人卡片：新增职位·城市行与彩色 tag 行（卡片尺寸不变） */
 .article-author-role {
-  margin-top: 10px;
+  margin-top: 18px;
   font-size: 11px;
   line-height: 1.5;
   color: var(--theme-muted, #7b826f);
@@ -3013,11 +3013,11 @@ img.project-cover {
 .article-author-tags {
   margin-top: 8px;
   margin-bottom: 0;
-  gap: 6px;
+  gap: 5px;
 }
 .article-author-tags .author-tag {
   font-size: 10px;
-  padding: 3px 8px;
+  padding: 2px 6px;
 }
 .article-author-profile {
   display: flex;
@@ -3050,8 +3050,9 @@ img.project-cover {
 }
 .article-nav-stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
+  /* 第 4 项「总字数(万)」较长，给更宽列宽，保证单行不换行 */
+  grid-template-columns: 0.8fr 0.8fr 0.8fr 1.6fr;
+  gap: 2px;
   margin-top: auto;
   padding-top: 12px;
   text-align: center;
@@ -3066,6 +3067,7 @@ img.project-cover {
 }
 .article-nav-stats small {
   font-size: 10px;
+  white-space: nowrap;
   color: var(--theme-muted, #7b826f);
 }
 .article-tag-cloud {

@@ -512,10 +512,10 @@ function ContentBody({
                   })()}
                   {(content!.profile.tags || []).length > 0 && (
                     <div className="author-tag-row article-author-tags">
-                      {(content!.profile.tags || []).slice(0, 3).map((item, index) => (
+                      {(content!.profile.tags || []).slice(0, 4).map((item, index) => (
                         <span
                           key={item}
-                          className={`author-tag author-tag-${[2, 3, 8][index % 3]}`}
+                          className={`author-tag author-tag-${[2, 3, 8, 5][index % 4]}`}
                         >
                           {item}
                         </span>
@@ -535,7 +535,7 @@ function ContentBody({
                           ) / 10000
                         ).toFixed(2)}
                       </b>
-                      <small>总字数（万）</small>
+                      <small>总字数(万)</small>
                     </span>
                   </div>
                   {content!.social.github && (
