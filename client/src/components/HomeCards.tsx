@@ -5,6 +5,7 @@ import {
   useViewerTimeZone,
 } from "../visitorLocation";
 import {
+  ArrowUpRight,
   ChevronLeft,
   ChevronRight,
   Sun,
@@ -66,6 +67,7 @@ export function Hero({ open, edit }: CardActions) {
       </div>
       <button className="button dark hero-button" onClick={() => open("about")}>
         {labels.home.knowMe}
+        <ArrowUpRight size={16} />
       </button>
       <div className={`hero-celestial ${avatarId ? "has-avatar" : ""}`}>
         {avatarId && (
@@ -137,6 +139,12 @@ export function PhotoCard({ open, edit }: CardActions) {
           <h2>{photo?.title || "下一张喜欢的照片"}</h2>
           <span>{photo?.location || "A LITTLE MOMENT"}</span>
         </div>
+        <button
+          aria-label="浏览这张照片"
+          onClick={() => open("photos", photo?.id)}
+        >
+          <ArrowUpRight size={23} />
+        </button>
       </div>
     </section>
   );
@@ -551,7 +559,7 @@ export function CheckinCard() {
               : stats?.checkedIn
                 ? "今日已签到"
                 : "今日签到"}
-          {stats?.checkedIn && <Check size={15} />}
+          {stats?.checkedIn ? <Check size={15} /> : <ArrowUpRight size={15} />}
         </button>
       </div>
       <div className="stats-row">
@@ -581,9 +589,7 @@ export function CollectionCard({ open, edit }: CardActions) {
         <h2>{labels.home.recentCollections}</h2>
         <div>
           <EditButton onClick={() => edit("collections")} label="编辑收集" />
-          <ArrowLink onClick={() => open("collections")}>
-            {labels.home.all}
-          </ArrowLink>
+          <ArrowLink onClick={() => open("collections")} />
         </div>
       </div>
       <div className="collection-previews">

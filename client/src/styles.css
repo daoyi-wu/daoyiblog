@@ -190,12 +190,16 @@ button:hover:not(:disabled) {
   align-items: center;
   gap: 10px;
 }
+.header-contact i,
 .green-dot {
   width: 8px;
   height: 8px;
   display: inline-block;
   background: var(--theme-focus, #56763c);
   border-radius: 50%;
+}
+.header-contact i {
+  flex-shrink: 0;
 }
 .header-location-name {
   max-width: 160px;
