@@ -3017,7 +3017,7 @@ img.project-cover {
   font-weight: 600;
   color: inherit;
 }
-.article-author-tags {
+.article-author-card .article-author-tags {
   margin-top: 12px;
   margin-bottom: 0;
   gap: 5px;
@@ -3060,8 +3060,8 @@ img.project-cover {
   /* 第 4 项「总字数(万)」较长，给更宽列宽，保证单行不换行 */
   grid-template-columns: 0.8fr 0.8fr 0.8fr 1.6fr;
   gap: 2px;
-  margin-top: auto;
-  padding-top: 14px;
+  margin-top: 4px;
+  padding-top: 0;
   text-align: center;
 }
 .article-nav-stats span {

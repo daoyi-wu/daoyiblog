@@ -105,8 +105,7 @@ try {
   assert.equal(card.roleWeight, "600", "职位应加粗");
   assert.equal(card.roleColor, card.rolePlainColor, "职位颜色应与城市一致，不变色");
   assert.ok(parseFloat(card.roleGap) >= 12, `职位与城市之间应有约 3 字符空格，实际 ${card.roleGap}`);
-  const gapVals = Object.values(card.gaps);
-  assert.ok(Math.max(...gapVals) - Math.min(...gapVals) <= 3, `三行间距应基本均匀：${JSON.stringify(card.gaps)}`);
+  assert.ok(card.gaps.tagsToStats >= 2 && card.gaps.tagsToStats <= 6, `统计行应上移半个 tag 高（间距 4px 左右），实际 ${JSON.stringify(card.gaps)}`);
   assert.equal(card.tags.length, 4, "应展示 4 个 tag");
   assert.deepEqual(card.tags.map((t) => t.text), ["FDE", "算法", "HR", "AI"]);
   assert.equal(new Set(card.tags.map((t) => t.bg)).size, 4, "4 个 tag 底色应各不相同");
