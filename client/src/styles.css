@@ -3060,7 +3060,7 @@ img.project-cover {
   /* 第 4 项「总字数(万)」较长，给更宽列宽，保证单行不换行 */
   grid-template-columns: 0.8fr 0.8fr 0.8fr 1.6fr;
   gap: 2px;
-  margin-top: 4px;
+  margin-top: 9px;
   padding-top: 0;
   text-align: center;
 }
