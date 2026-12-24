@@ -668,6 +668,8 @@ function ContentEditor({
                   {asset("avatarId", "个人头像")}
                   {field("name", "名字")}
                   {field("headline", "首页标题", true)}
+                  {field("role", "职位（文章页个人卡片）")}
+                  {field("city", "城市（文章页个人卡片，留空取顶部地点）")}
                   {field("introduction", "个人介绍", true)}
                   {field("description", "首页描述", true)}
                   {field("aboutBody", "认识我正文", true)}
@@ -712,7 +714,7 @@ function ContentEditor({
                         </button>
                       ))}
                     </div>
-                    <small>这些标签会显示在文章页左侧的博主卡片里。</small>
+                    <small>这些标签会显示在文章页左侧的博主卡片里，最多展示前 3 个（底色各不相同）。</small>
                   </div>
                   {field("xiaohongshu", "小红书主页链接")}
                   {field("wechat", "微信号")}

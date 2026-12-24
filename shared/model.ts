@@ -498,6 +498,8 @@ export const contentSchema = z
       name: text(40),
       avatarId: mediaId.default(null),
       headline: text(160),
+      role: text(40).default(""),
+      city: text(40).default(""),
       introduction: text(300),
       description: text(300),
       aboutBody: text(5000).default(DEFAULT_ABOUT_BODY),

@@ -49,6 +49,8 @@ export async function seed(
       name: "Momo",
       avatarId,
       headline: "把好奇心，\n变成作品。",
+      role: "",
+      city: "",
       introduction: "我是 Momo，喜欢设计、代码和日常里的小发现。",
       description: "这里是我的作品、文字与日常收藏。",
       aboutBody: DEFAULT_ABOUT_BODY,

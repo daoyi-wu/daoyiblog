@@ -498,24 +498,46 @@ function ContentBody({
                       <span>{content!.profile.headline}</span>
                     </div>
                   </div>
-                  <div className="article-nav-stats">
-                    <span><b>{content!.articles.length}</b><small>{archiveLabels.unitArticles}</small></span>
-                    <span><b>{categoryCounts.length}</b><small>{archiveLabels.unitCategories}</small></span>
-                    <span><b>{articleTags.length}</b><small>{archiveLabels.unitTags}</small></span>
-                    <span><b>{content!.articles.reduce((total, article) => total + articleWordCount(article), 0)}</b><small>{archiveLabels.unitWords}</small></span>
-                  </div>
+                  {(() => {
+                    const roleCity = [
+                      content!.profile.role,
+                      content!.profile.city || content!.location.name,
+                    ]
+                      .map((part) => part?.trim())
+                      .filter(Boolean)
+                      .join(" · ");
+                    return roleCity ? (
+                      <div className="article-author-role">{roleCity}</div>
+                    ) : null;
+                  })()}
                   {(content!.profile.tags || []).length > 0 && (
-                    <div className="author-tag-row">
-                      {(content!.profile.tags || []).map((item, index) => (
+                    <div className="author-tag-row article-author-tags">
+                      {(content!.profile.tags || []).slice(0, 3).map((item, index) => (
                         <span
                           key={item}
-                          className={`author-tag author-tag-${(index % 8) + 1}`}
+                          className={`author-tag author-tag-${[2, 3, 8][index % 3]}`}
                         >
                           {item}
                         </span>
                       ))}
                     </div>
                   )}
+                  <div className="article-nav-stats">
+                    <span><b>{content!.articles.length}</b><small>{archiveLabels.unitArticles}</small></span>
+                    <span><b>{categoryCounts.length}</b><small>{archiveLabels.unitCategories}</small></span>
+                    <span><b>{articleTags.length}</b><small>{archiveLabels.unitTags}</small></span>
+                    <span>
+                      <b>
+                        {(
+                          content!.articles.reduce(
+                            (total, article) => total + articleWordCount(article),
+                            0,
+                          ) / 10000
+                        ).toFixed(2)}
+                      </b>
+                      <small>总字数（万）</small>
+                    </span>
+                  </div>
                   {content!.social.github && (
                     <a
                       className="article-author-link"
@@ -631,27 +653,6 @@ function ContentBody({
                         #{item}
                       </button>
                     ))}
-                  </div>
-                </section>
-                <section className="article-side-card">
-                  <h2>{archiveLabels.data}</h2>
-                  <div className="article-insight-stats">
-                    <span>
-                      <b>{content!.articles.length}</b>
-                      <small>{archiveLabels.unitArticles}</small>
-                    </span>
-                    <span>
-                      <b>{categoryCounts.length}</b>
-                      <small>{archiveLabels.unitCategories}</small>
-                    </span>
-                    <span>
-                      <b>{articleTags.length}</b>
-                      <small>{archiveLabels.unitTags}</small>
-                    </span>
-                    <span>
-                      <b>{content!.articles.reduce((total, article) => total + articleWordCount(article), 0)}</b>
-                      <small>{archiveLabels.unitWords}</small>
-                    </span>
                   </div>
                 </section>
               </aside>

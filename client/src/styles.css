@@ -3003,9 +3003,21 @@ img.project-cover {
   flex-direction: column;
   min-height: 200px;
 }
-.article-author-card .article-nav-stats {
-  flex: 1;
-  align-content: center;
+/* 文章页个人卡片：新增职位·城市行与彩色 tag 行（卡片尺寸不变） */
+.article-author-role {
+  margin-top: 10px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--theme-muted, #7b826f);
+}
+.article-author-tags {
+  margin-top: 8px;
+  margin-bottom: 0;
+  gap: 6px;
+}
+.article-author-tags .author-tag {
+  font-size: 10px;
+  padding: 3px 8px;
 }
 .article-author-profile {
   display: flex;
@@ -3036,34 +3048,25 @@ img.project-cover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.article-nav-stats,
-.article-insight-stats {
+.article-nav-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
-  margin: 16px 0;
-  padding: 12px 0;
-  border-block: 1px solid var(--line);
+  margin-top: auto;
+  padding-top: 12px;
   text-align: center;
 }
-.article-nav-stats span,
-.article-insight-stats span {
+.article-nav-stats span {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
-.article-nav-stats b,
-.article-insight-stats b {
+.article-nav-stats b {
   font-size: 15px;
 }
-.article-nav-stats small,
-.article-insight-stats small {
+.article-nav-stats small {
   font-size: 10px;
   color: var(--theme-muted, #7b826f);
-}
-.article-insight-stats {
-  margin: 0;
-  border-bottom: 0;
 }
 .article-tag-cloud {
   display: flex;
@@ -3153,7 +3156,6 @@ img.project-cover {
   gap: 4px;
   width: 100%;
   padding: 10px 0;
-  border-top: 1px solid var(--line);
   text-align: left;
 }
 .article-recent-item > span {
@@ -3173,14 +3175,10 @@ img.project-cover {
 }
 .article-recent-item:hover {
   background: var(--lime);
-  border-top-color: transparent;
   color: #263018;
 }
 .article-recent-item:hover > small {
   color: #3c4a22;
-}
-.article-recent-item:hover + .article-recent-item {
-  border-top-color: transparent;
 }
 .article-category-item {
   flex-direction: row;
@@ -3199,7 +3197,6 @@ img.project-cover {
 .article-category-item:hover,
 .article-category-item.active {
   background: var(--lime);
-  border-top-color: transparent;
   color: #263018;
 }
 .article-category-item:hover small,
@@ -3208,10 +3205,6 @@ img.project-cover {
 }
 .article-category-item.active {
   font-weight: 600;
-}
-.article-category-item:hover + .article-category-item,
-.article-category-item.active + .article-category-item {
-  border-top-color: transparent;
 }
 @media (max-width: 1240px) {
   .article-toc {
