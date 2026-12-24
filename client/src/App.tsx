@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState, useEffect, useRef } from "react";
-import { ArrowUpRight, ArrowRight, Search } from "lucide-react";
+import { ArrowRight, Search } from "lucide-react";
 import { useSite } from "./store";
 import { watchSiteDay } from "./daily-refresh";
 import { themeCatAsset, useSiteTheme } from "./theme";
@@ -439,7 +439,6 @@ export default function App() {
               </form>
             )}
             <span>
-              <i />
               <span
                 className="header-location-name"
                 title={editing ? [content.location.name, content.location.region].filter(Boolean).join(", ") : headerLocation}
@@ -453,7 +452,6 @@ export default function App() {
             </span>
             <button className="button dark" onClick={() => open("contact")}>
               {content.labels.nav.chat}
-              <ArrowUpRight size={16} />
             </button>
           </div>
         </header>

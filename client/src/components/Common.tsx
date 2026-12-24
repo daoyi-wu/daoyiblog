@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { X, ImageOff, Pencil, ArrowUpRight } from "lucide-react";
+import { X, ImageOff, Pencil } from "lucide-react";
 import { useSite } from "../store";
 import { registerDialog, setDialogBusy } from "../dialogLayers";
 import { themeCatAsset } from "../theme";
@@ -215,7 +215,6 @@ export function ArrowLink({
   return (
     <button className="text-button" onClick={onClick}>
       {children}
-      <ArrowUpRight size={15} />
     </button>
   );
 }
