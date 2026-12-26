@@ -13,7 +13,7 @@ export function MusicCover({
   className?: string;
 }) {
   const [failed, setFailed] = useState<string[]>([]);
-  const src = [mediaUrl(coverId, true), mediaUrl(audioId, true)].find(
+  const src = [mediaUrl(coverId, "thumb"), mediaUrl(audioId, "thumb")].find(
     (url) => url && !failed.includes(url),
   );
   if (src)

@@ -83,7 +83,7 @@ export default function App() {
     const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (!favicon) return;
     favicon.type = avatarId ? "image/webp" : "image/svg+xml";
-    favicon.href = avatarId ? mediaUrl(avatarId, true) : fallbackIcon;
+    favicon.href = avatarId ? mediaUrl(avatarId, "thumb") : fallbackIcon;
   }, [avatarId, fallbackIcon]);
   // 文章编辑用独立整页 + 独立 URL /edit?article=<id>；其余栏目仍是弹窗。
   const articleEditUrl = "/edit";

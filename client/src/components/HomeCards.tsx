@@ -77,7 +77,7 @@ export function Hero({ open, edit }: CardActions) {
             onClick={() => (editing ? edit("profile") : open("about"))}
           >
             <SafeImage
-              src={mediaUrl(avatarId, true)}
+              src={mediaUrl(avatarId, "thumb")}
               alt={`${content?.profile.name} 的个人头像`}
             />
           </button>
@@ -373,7 +373,7 @@ export function ProjectCard({ open, edit }: CardActions) {
                     {content?.articles.slice(1, 3).map((a, i) => (
                       <div key={a.id}>
                         {a.coverId && (
-                          <SafeImage src={mediaUrl(a.coverId, true)} alt="" />
+                          <SafeImage src={mediaUrl(a.coverId, "thumb")} alt="" />
                         )}
                         <span>
                           <strong>
@@ -422,7 +422,7 @@ export function ArticleCard({ open, edit }: CardActions) {
             key={a.id}
             onClick={() => open("articles", a.id)}
           >
-            {a.coverId && <SafeImage src={mediaUrl(a.coverId, true)} alt="" />}
+            {a.coverId && <SafeImage src={mediaUrl(a.coverId, "thumb")} alt="" />}
             <span>
               {a.title.trim() && <strong>{a.title}</strong>}
               {articleExcerpt(a) && (
@@ -599,7 +599,7 @@ export function CollectionCard({ open, edit }: CardActions) {
             onClick={() => open("collections", c.id)}
             aria-label={`查看${c.title}`}
           >
-            <SafeImage src={mediaUrl(c.imageId, true)} alt={c.title} />
+            <SafeImage src={mediaUrl(c.imageId, "thumb")} alt={c.title} />
           </button>
         ))}
         {!items.length && <Empty>{labels.empty.collectionsHome}</Empty>}

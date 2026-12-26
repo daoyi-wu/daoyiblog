@@ -490,7 +490,7 @@ function ContentBody({
                 <section className="article-author-card">
                   <div className="article-author-profile">
                     <SafeImage
-                      src={content!.profile.avatarId ? mediaUrl(content!.profile.avatarId, true) : ""}
+                      src={content!.profile.avatarId ? mediaUrl(content!.profile.avatarId, "thumb") : ""}
                       alt={content!.profile.name}
                     />
                     <div>
@@ -608,7 +608,10 @@ function ContentBody({
                     </div>
                     <div className="article-card-cover">
                       {a.coverId ? (
-                        <SafeImage src={mediaUrl(a.coverId, true)} alt={a.title} />
+                        <SafeImage
+                          src={mediaUrl(a.cardCoverId || a.coverId, "card")}
+                          alt={a.title}
+                        />
                       ) : (
                         <span>NO COVER</span>
                       )}
@@ -709,7 +712,7 @@ function ContentBody({
                   {String(i + 1).padStart(2, "0")}
                 </span>
                 {p.coverId ? (
-                  <SafeImage src={mediaUrl(p.coverId, true)} alt={p.title} />
+                  <SafeImage src={mediaUrl(p.coverId, "thumb")} alt={p.title} />
                 ) : (
                   <div className="project-cover-placeholder" aria-hidden="true">
                     <span>{p.title}</span>

@@ -106,7 +106,8 @@ export async function importImage(
     throw new HttpError(400, "照片仅支持 JPEG、PNG 或 WebP，请选择有效图片。");
   const id = randomUUID();
   const filename = `${id}.webp`,
-    thumb = `${id}-thumb.webp`;
+    thumb = `${id}-thumb.webp`,
+    card = `${id}-card.webp`;
   await mkdir(uploads, { recursive: true });
   try {
     const pipeline = sharp(path, {
@@ -116,6 +117,7 @@ export async function importImage(
     const meta = await pipeline.metadata();
     if ((meta.pages || 1) > 1)
       throw new HttpError(400, "暂不支持动画图片，请上传静态照片。");
+    // 全图：最长边 2400px，详情页封面与正文图用；质量提高到 q90
     const result = await pipeline
       .rotate()
       .resize({
@@ -124,31 +126,48 @@ export async function importImage(
         fit: "inside",
         withoutEnlargement: true,
       })
-      .webp({ quality: 88 })
+      .webp({ quality: 90 })
       .toFile(join(uploads, filename));
+    // 缩略图：800px，列表页与卡片用
     await sharp(join(uploads, filename))
       .resize({
-        width: 600,
-        height: 600,
+        width: 800,
+        height: 800,
         fit: "inside",
         withoutEnlargement: true,
       })
-      .webp({ quality: 80 })
+      .webp({ quality: 82 })
       .toFile(join(uploads, thumb));
+    // 卡片封面：800px 宽，按卡片比例居中裁切（比例与卡片现状一致）
+    await sharp(join(uploads, filename))
+      .resize({
+        width: 800,
+        height: Math.round(800 / (190 / 124)),
+        fit: "cover",
+        position: "centre",
+        withoutEnlargement: true,
+      })
+      .webp({ quality: 82 })
+      .toFile(join(uploads, card));
     db.prepare(
-      "INSERT INTO media(id,kind,filename,thumb,mime,width,height) VALUES(?,?,?,?,?,?,?)",
+      "INSERT INTO media(id,kind,filename,thumb,card,mime,width,height) VALUES(?,?,?,?,?,?,?,?)",
     ).run(
       id,
       "image",
       filename,
       thumb,
+      card,
       "image/webp",
       result.width,
       result.height,
     );
     return id;
   } catch (error) {
-    await removeFiles([join(uploads, filename), join(uploads, thumb)]);
+    await removeFiles([
+      join(uploads, filename),
+      join(uploads, thumb),
+      join(uploads, card),
+    ]);
     if (error instanceof HttpError) throw error;
     throw new HttpError(400, "图片无法解码或尺寸过大，请更换文件。");
   }

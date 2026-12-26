@@ -44,7 +44,7 @@ export function Friends() {
               {friend.avatarId ? (
                 <SafeImage
                   className="friend-avatar"
-                  src={mediaUrl(friend.avatarId, true)}
+                  src={mediaUrl(friend.avatarId, "thumb")}
                   alt=""
                 />
               ) : (

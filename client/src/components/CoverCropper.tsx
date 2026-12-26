@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { ZoomIn, ZoomOut, RotateCcw, Check, X } from "lucide-react";
 
-// 封面显示比例（与文章卡片封面 190×124 一致）
+// 卡片封面比例（与文章卡片封面一致，保持现状不变）
 export const COVER_RATIO = 190 / 124;
+// 卡片封面输出宽度（px）
+const CARD_WIDTH = 800;
 
 export default function CoverCropper({
   file,
@@ -10,7 +12,8 @@ export default function CoverCropper({
   onCancel,
 }: {
   file: File;
-  onConfirm: (blob: Blob) => void;
+  /** 同时产出方形卡片封面（裁切区）与整图（详情页头图） */
+  onConfirm: (blobs: { card: Blob; full: Blob }) => void;
   onCancel: () => void;
 }) {
   const [url] = useState(() => URL.createObjectURL(file));
@@ -86,28 +89,40 @@ export default function CoverCropper({
     if (!img || !stage || busy) return;
     setBusy(true);
     try {
-      const outW = 760;
-      const outH = Math.round(outW / COVER_RATIO);
-      const canvas = document.createElement("canvas");
-      canvas.width = outW;
-      canvas.height = outH;
-      const ctx = canvas.getContext("2d")!;
-      const k = outW / stage.clientWidth;
+      // 1) 卡片封面：裁切框内区域（比例与卡片现状一致）
+      const cardCanvas = document.createElement("canvas");
+      cardCanvas.width = CARD_WIDTH;
+      cardCanvas.height = Math.round(CARD_WIDTH / COVER_RATIO);
+      const cardCtx = cardCanvas.getContext("2d")!;
+      const k = CARD_WIDTH / stage.clientWidth;
       const w = img.naturalWidth * baseScale * scale * k;
       const h = img.naturalHeight * baseScale * scale * k;
-      const x = outW / 2 + offset.x * k - w / 2;
-      const y = outH / 2 + offset.y * k - h / 2;
-      ctx.fillStyle = "#fff";
-      ctx.fillRect(0, 0, outW, outH);
-      ctx.drawImage(img, x, y, w, h);
-      canvas.toBlob(
-        (blob) => {
-          if (blob) onConfirm(blob);
-          else setBusy(false);
-        },
-        "image/jpeg",
-        0.92,
-      );
+      const x = CARD_WIDTH / 2 + offset.x * k - w / 2;
+      const y = cardCanvas.height / 2 + offset.y * k - h / 2;
+      cardCtx.fillStyle = "#fff";
+      cardCtx.fillRect(0, 0, cardCanvas.width, cardCanvas.height);
+      cardCtx.drawImage(img, x, y, w, h);
+      // 2) 详情页头图：整张原图，不裁切，保留原始像素（最多 2400px）
+      const fullCanvas = document.createElement("canvas");
+      const maxSide = Math.min(2400, Math.max(img.naturalWidth, img.naturalHeight));
+      const fullScale = maxSide / Math.max(img.naturalWidth, img.naturalHeight);
+      fullCanvas.width = Math.max(1, Math.round(img.naturalWidth * fullScale));
+      fullCanvas.height = Math.max(1, Math.round(img.naturalHeight * fullScale));
+      const fullCtx = fullCanvas.getContext("2d")!;
+      fullCtx.fillStyle = "#fff";
+      fullCtx.fillRect(0, 0, fullCanvas.width, fullCanvas.height);
+      fullCtx.drawImage(img, 0, 0, fullCanvas.width, fullCanvas.height);
+      const toBlob = (canvas: HTMLCanvasElement, quality: number) =>
+        new Promise<Blob | null>((resolve) =>
+          canvas.toBlob(resolve, "image/jpeg", quality),
+        );
+      Promise.all([
+        toBlob(cardCanvas, 0.92),
+        toBlob(fullCanvas, 0.92),
+      ]).then(([card, full]) => {
+        if (card && full) onConfirm({ card, full });
+        else setBusy(false);
+      });
     } catch {
       setBusy(false);
     }
@@ -121,7 +136,7 @@ export default function CoverCropper({
     <div className="cover-cropper" role="dialog" aria-label="裁剪封面">
       <div className="cover-cropper-head">
         <strong>裁剪封面</strong>
-        <span>拖动图片调整位置，下方滑块缩放，框内区域即为封面</span>
+        <span>拖动图片调整位置，下方滑块缩放；框内为列表卡小图，整张图用于文章详情页</span>
       </div>
       <div
         className="cover-crop-stage"
@@ -173,7 +188,7 @@ export default function CoverCropper({
           <X size={15} /> 取消
         </button>
         <button type="button" className="cover-crop-ok" onClick={commit} disabled={busy}>
-          <Check size={15} /> {busy ? "处理中…" : "用作封面"}
+          <Check size={15} /> {busy ? "处理中…" : "保存封面"}
         </button>
       </div>
     </div>

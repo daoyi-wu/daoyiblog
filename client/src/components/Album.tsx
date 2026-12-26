@@ -304,7 +304,7 @@ export function Album({
                 aria-label={`查看照片：${p.title}`}
                 aria-pressed={p.id === photo.id}
               >
-                <SafeImage src={mediaUrl(p.mediaId, true)} alt={p.title} />
+                <SafeImage src={mediaUrl(p.mediaId, "thumb")} alt={p.title} />
               </button>
             ))}
           </div>

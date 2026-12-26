@@ -15,7 +15,7 @@ export function openDatabase(path: string) {
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS site_content (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL DEFAULT 1, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY,value TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS media (id TEXT PRIMARY KEY,kind TEXT NOT NULL,filename TEXT NOT NULL,thumb TEXT,mime TEXT NOT NULL,width INTEGER,height INTEGER,duration REAL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS media (id TEXT PRIMARY KEY,kind TEXT NOT NULL,filename TEXT NOT NULL,thumb TEXT,card TEXT,mime TEXT NOT NULL,width INTEGER,height INTEGER,duration REAL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS visitors (id TEXT PRIMARY KEY,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS visits (id TEXT PRIMARY KEY,visitor_id TEXT NOT NULL REFERENCES visitors(id),day TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS visit_day_visitor ON visits(day,visitor_id);
@@ -31,6 +31,7 @@ CREATE INDEX IF NOT EXISTS contact_messages_created ON contact_messages(created_
   for (const column of [
     "ALTER TABLE article_comments ADD COLUMN parent_id TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE article_comments ADD COLUMN reply_to TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE media ADD COLUMN card TEXT",
   ]) {
     try {
       db.exec(column);

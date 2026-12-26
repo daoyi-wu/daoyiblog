@@ -99,6 +99,7 @@ export default function ArticleEditorPage({
       body: "",
       date: new Date().toISOString(),
       coverId: null,
+      cardCoverId: null,
       url: "",
       author: content?.profile.name ?? "",
       category: "",
@@ -573,25 +574,60 @@ export default function ArticleEditorPage({
                     </small>
                   </div>
 
-                  <label className="aep-detail-field aep-cover-field">
+                  <div className="aep-detail-field aep-cover-field">
                     <span>封面</span>
-                    <div className={`aep-cover-box${selected.coverId ? " has-cover" : ""}`}>
-                      {selected.coverId ? (
-                        <>
-                          <img
-                            className="aep-cover-preview"
-                            src={mediaUrl(selected.coverId, true)}
-                            alt="当前封面"
-                          />
-                          <span>更换封面</span>
-                        </>
-                      ) : (
-                        <>
-                          <ImageIcon size={16} />
-                          <span>设置封面</span>
-                        </>
-                      )}
+                    <div className="aep-cover-frames">
+                      <div className="aep-cover-frame">
+                        <label>小图（列表卡）</label>
+                        <div className="aep-cover-frame-box small">
+                          {selected.cardCoverId ? (
+                            <img
+                              src={mediaUrl(selected.cardCoverId)}
+                              alt="列表卡封面"
+                            />
+                          ) : (
+                            <em>未设置</em>
+                          )}
+                        </div>
+                      </div>
+                      <div className="aep-cover-frame">
+                        <label>大图（文章详情）</label>
+                        <div className="aep-cover-frame-box big">
+                          {selected.coverId ? (
+                            <img src={mediaUrl(selected.coverId)} alt="文章详情图" />
+                          ) : (
+                            <em>未设置</em>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="aep-cover-actions">
+                      <button
+                        type="button"
+                        className="aep-cover-btn"
+                        onClick={() =>
+                          document
+                            .getElementById("aep-cover-input")
+                            ?.click()
+                        }
+                        disabled={uploading}
+                      >
+                        <ImageIcon size={15} />
+                        {uploading ? "处理中…" : "更换封面"}
+                      </button>
+                      <button
+                        type="button"
+                        className="aep-cover-btn ghost"
+                        onClick={() => {
+                          update("coverId", null);
+                          update("cardCoverId", null);
+                        }}
+                        disabled={uploading || !selected.coverId}
+                      >
+                        移除
+                      </button>
                       <input
+                        id="aep-cover-input"
                         type="file"
                         accept="image/jpeg,image/png,image/webp"
                         disabled={uploading}
@@ -602,7 +638,10 @@ export default function ArticleEditorPage({
                         }}
                       />
                     </div>
-                  </label>
+                    <small className="aep-field-hint">
+                      上传后进入裁切：框内为列表卡小图，整张图用于文章详情页。
+                    </small>
+                  </div>
 
                   <label className="aep-detail-field">
                     <span>摘要</span>
@@ -716,17 +755,23 @@ export default function ArticleEditorPage({
         <CoverCropper
           file={coverFile}
           onCancel={() => setCoverFile(null)}
-          onConfirm={async (blob) => {
+          onConfirm={async ({ card, full }) => {
             setCoverFile(null);
             setUploading(true);
             try {
-              const data = new FormData();
-              data.append("file", blob, "cover.jpg");
-              const m = await request<{ id: string }>(
-                "/api/media?kind=image",
-                { method: "POST", body: data },
-              );
-              update("coverId", m.id);
+              const uploadBlob = async (blob: Blob, name: string) => {
+                const data = new FormData();
+                data.append("file", blob, name);
+                const m = await request<{ id: string }>(
+                  "/api/media?kind=image",
+                  { method: "POST", body: data },
+                );
+                return m.id;
+              };
+              const cardId = await uploadBlob(card, "cover-card.jpg");
+              const fullId = await uploadBlob(full, "cover-full.jpg");
+              update("coverId", fullId);
+              update("cardCoverId", cardId);
               notify("封面已更新。");
             } catch (error) {
               notify(`封面没存上：${(error as Error).message}`);

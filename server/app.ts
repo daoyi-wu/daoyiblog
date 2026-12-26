@@ -538,12 +538,18 @@ export function createApp(db: DatabaseSync, o: AppOptions) {
     const isPublic = publicMedia.has(String(req.params.id));
     if (!isPublic && !(await o.auth.session(req)))
       throw new HttpError(404, "素材不存在。");
+    const size = String(req.query.size || "");
     const thumb =
-      req.query.size === "thumb" &&
+      size === "thumb" &&
       (row.kind === "audio" ? await audioCover(String(row.id)) : row.thumb);
-    if (req.query.size === "thumb" && row.kind === "audio" && !thumb)
+    if (size === "thumb" && row.kind === "audio" && !thumb)
       throw new HttpError(404, "这首音乐没有内嵌封面。");
-    res.setHeader("Content-Type", String(thumb ? "image/webp" : row.mime));
+    // 方形卡片封面档；老数据没有该派生图时回退到缩略图
+    const card = size === "card" ? row.card || row.thumb : null;
+    res.setHeader(
+      "Content-Type",
+      String(thumb || card ? "image/webp" : row.mime),
+    );
     // 附件下载：带原始文件名，强制浏览器保存而不是打开
     if (req.query.download === "1") {
       const home = readHome(db).content;
@@ -562,7 +568,7 @@ export function createApp(db: DatabaseSync, o: AppOptions) {
       "Cache-Control",
       isPublic ? "public, max-age=31536000, immutable" : "private, no-store",
     );
-    res.sendFile(resolve(o.uploads, String(thumb || row.filename)));
+    res.sendFile(resolve(o.uploads, String(thumb || card || row.filename)));
   });
   app.use("/api", (_req, res) =>
     res.status(404).json({ error: "接口不存在。" }),

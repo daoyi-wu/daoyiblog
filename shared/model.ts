@@ -40,6 +40,8 @@ export const articleSchema = z.object({
   body: text(50000),
   date: articleDateSchema,
   coverId: mediaId,
+  // 方形卡片封面（列表卡用），由封面裁切时从框选区域产出；老数据没有该字段
+  cardCoverId: mediaId.optional(),
   url: webLink,
   author: text(60).default(""),
   category: text(80).default(""),
@@ -643,8 +645,19 @@ export interface Weather {
   updatedAt?: string;
   stale?: boolean;
 }
-export const mediaUrl = (id: string | null | undefined, thumb = false) =>
-  id ? `/api/media/${encodeURIComponent(id)}${thumb ? "?size=thumb" : ""}` : "";
+/**
+ * 媒体地址。size 控制服务端派生尺寸：
+ * - "thumb"：800px 缩略图（列表小图）
+ * - "card"：800×800 方形卡片图（卡片封面，按裁切区）
+ * 不传则返回原图（详情页、正文图用）
+ */
+export const mediaUrl = (
+  id: string | null | undefined,
+  size?: "thumb" | "card",
+) =>
+  id
+    ? `/api/media/${encodeURIComponent(id)}${size ? `?size=${size}` : ""}`
+    : "";
 export type MediaKind = "image" | "audio" | "attachment";
 export function referencedMedia(
   c: HomeContent,
@@ -663,6 +676,7 @@ export function referencedMedia(
   c.projects.forEach((p) => add(p.coverId));
   c.articles.forEach((p) => {
     add(p.coverId);
+    add(p.cardCoverId ?? null);
     // 正文里插入的图片（Markdown 中的 /api/media/<id>）也要算作公开引用，
     // 否则未登录访客读取时会被当作草稿素材拒绝（404）。
     for (const match of p.body.matchAll(/\/api\/media\/([A-Za-z0-9_-]+)/g)) {
