@@ -58,7 +58,7 @@ export function ThemePicker({ onClose }: { onClose: () => void }) {
           >
             <div className="theme-thumbnail" aria-hidden="true">
               <div className="theme-thumb-header">
-                <strong>momo.</strong>
+                <strong>DaoYi.</strong>
                 <span>···</span>
               </div>
               <div className="theme-thumb-grid">

@@ -87,7 +87,7 @@ test("独立数据库：首页、单管理员、素材、访客和持久化", as
       async () => {
         home = (await guest.get("/api/home").expect(200)).body;
         assert.equal(home.revision, 1);
-        assert.equal(home.content.profile.name, "Momo");
+        assert.equal(home.content.profile.name, "DaoYi");
         assert.equal(home.content.theme, "fresh");
         assert.deepEqual(home.content.social, {
           github: "",

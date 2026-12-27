@@ -1,5 +1,5 @@
 {
-  "name": "momo-blog",
+  "name": "daoyiblog",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -82,10 +82,10 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/snowhejia/momo-blog.git"
+    "url": "git+https://github.com/daoyi-wu/daoyiblog.git"
   },
   "bugs": {
-    "url": "https://github.com/snowhejia/momo-blog/issues"
+    "url": "https://github.com/daoyi-wu/daoyiblog/issues"
   },
-  "homepage": "https://github.com/snowhejia/momo-blog#readme"
+  "homepage": "https://github.com/daoyi-wu/daoyiblog#readme"
 }
