@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowUpRight, Paperclip, Download, FileDown, Copy } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Paperclip, Download, FileDown, Copy, Plus } from "lucide-react";
 import { useSite } from "../store";
 import { mediaUrl } from "../../../shared/model";
 import { buildPromoPrompt, downloadArticleMarkdown } from "../articleExport";
@@ -132,6 +132,7 @@ export function ContentPage({
   onSelect,
   onEdit,
   onEditArticle,
+  onCreateArticle,
 }: {
   panel: Section;
   id?: string;
@@ -139,8 +140,9 @@ export function ContentPage({
   onSelect: (id: string) => void;
   onEdit: () => void;
   onEditArticle: (articleId: string) => void;
+  onCreateArticle?: () => void;
 }) {
-  const { content } = useSite();
+  const { content, editing } = useSite();
   const info = sectionInfoFor(content!)[panel];
   const isDetail =
     panel !== "friends" &&
@@ -168,6 +170,17 @@ export function ContentPage({
             <span className="section-count">
               {String(content![panel].length).padStart(2, "0")} {info.unit}
             </span>
+            {panel === "articles" && editing && onCreateArticle && (
+              <button
+                type="button"
+                className="edit-trigger section-new-article"
+                onClick={onCreateArticle}
+                aria-label="新建文章"
+              >
+                <Plus size={13} />
+                <span>新建文章</span>
+              </button>
+            )}
             {panel !== "articles" && (
               <EditButton
                 onClick={onEdit}
@@ -574,7 +587,15 @@ function ContentBody({
                       onClick={() => setSelected(a.id)}
                     />
                     <div className="article-card-content">
-                      <h3>{a.title.trim() || "未命名文字"}</h3>
+                      <div className="article-card-title-row">
+                        <h3>{a.title.trim() || "未命名文字"}</h3>
+                        {onEditArticle && (
+                          <EditButton
+                            onClick={() => onEditArticle(a.id)}
+                            label={`编辑文章《${a.title.trim() || "未命名文字"}》`}
+                          />
+                        )}
+                      </div>
                       <p>{articleExcerpt(a)}</p>
                       <div className="article-card-meta">
                         {a.category && (
@@ -591,18 +612,12 @@ function ContentBody({
                           <span>阅读 {metrics?.views[a.id] || 0}</span>
                           <span>点赞 {metrics?.likes[a.id] || 0}</span>
                           <span>评论 {metrics?.comments[a.id] || 0}</span>
-                          <ArticleShareButton article={a} variant="stat" />
-                          {onEditArticle && (
-                            <EditButton
-                              onClick={() => onEditArticle(a.id)}
-                              label={`编辑文章《${a.title.trim() || "未命名文字"}》`}
-                            />
-                          )}
                         </div>
                         <div className="article-byline">
                           <span>{a.author.trim() || content!.profile.name}</span>
                           <span>{a.date.slice(0, 10).replaceAll("-", ".")}</span>
                           <span>约 {articleWordCount(a)} 字</span>
+                          <ArticleShareButton article={a} variant="stat" />
                         </div>
                       </div>
                     </div>

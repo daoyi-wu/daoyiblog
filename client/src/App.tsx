@@ -498,6 +498,7 @@ export default function App() {
                 onSelect={(id) => route.navigate(route.page, id)}
                 onEdit={() => setEditor(route.page as Section)}
                 onEditArticle={openArticleEditor}
+                onCreateArticle={() => openArticleEditor(crypto.randomUUID())}
               />
             </Suspense>
           )}

@@ -2479,6 +2479,22 @@ img.project-cover {
   min-height: 0;
   overflow: hidden;
 }
+.article-card-title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex: none;
+}
+.article-card-content .article-card-title-row h3 {
+  flex: 1;
+  min-width: 0;
+}
+.article-card-title-row .edit-trigger {
+  flex: none;
+  margin-top: 3px;
+  padding: 2px 7px;
+  font-size: 10px;
+}
 .article-card-cover {
   height: 158px;
   overflow: hidden;
@@ -2521,7 +2537,7 @@ img.project-cover {
 .article-byline {
   display: flex;
   flex-wrap: nowrap;
-  gap: 4px 14px;
+  gap: 4px 8px;
   flex: none;
   min-width: 0;
   overflow: hidden;
@@ -2532,7 +2548,8 @@ img.project-cover {
 .article-card-footer {
   display: flex;
   align-items: center;
-  gap: 6ch; /* 约 6 个中文字符间距 */
+  justify-content: space-between;
+  gap: 12px;
   margin-top: auto;
   min-width: 0;
   overflow: hidden;
@@ -2540,7 +2557,7 @@ img.project-cover {
 .article-card-stats {
   display: flex;
   flex: none;
-  gap: 18px;
+  gap: 12px;
   color: var(--theme-muted, #8b9280);
   font-size: 11px;
 }
@@ -3458,28 +3475,25 @@ img.project-cover {
   border-color: transparent;
   color: #6f8a17;
 }
-/* 卡片统计行里的「分享」：和「阅读/点赞/评论」同款，放在评论后面 */
-.article-card-stats .share-trigger-stat {
+/* 卡片底栏「分享」：仅用青柠绿着色文字，不做底色按钮；放在作者行「约 N 字」之后 */
+.article-byline .share-trigger-stat {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   padding: 0;
   border: 0;
+  border-radius: 0;
   background: none;
   font-size: 11px;
-  color: var(--theme-muted, #8b9280);
+  font-weight: 600;
+  color: var(--lime);
   /* 覆盖点击层 z-index:1，需抬到其上方才能点到 */
   position: relative;
   z-index: 2;
 }
-.article-card-stats .share-trigger-stat:hover {
+.article-byline .share-trigger-stat:hover {
   background: none;
   color: #6f8a17;
-}
-/* 卡片统计行里的「编辑」直达该篇文章的编辑页 */
-.article-card-stats .edit-trigger {
-  padding: 2px 7px;
-  font-size: 10px;
 }
 .dialog.share-dialog {
   width: min(420px, calc(100% - 30px));
@@ -5783,6 +5797,10 @@ body:has(.admin-bar) .toast {
 .section-heading-meta .edit-trigger {
   position: static;
 }
+.section-heading-meta .section-new-article:hover {
+  background: var(--lime);
+  color: #263018;
+}
 .section-content {
   max-width: 1680px;
   margin: 30px auto 0;
@@ -7213,10 +7231,10 @@ html {
     gap: 12px;
   }
   .article-byline {
-    flex-wrap: wrap;
-    white-space: normal;
+    flex-wrap: nowrap;
+    white-space: nowrap;
     overflow: visible;
-    gap: 4px 10px;
+    gap: 4px 8px;
   }
 
   /* 首页 hero：头像缩小并下移，避免压住正文；隐藏底部角标 */
