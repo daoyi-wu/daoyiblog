@@ -681,7 +681,7 @@ export default function App() {
                 <CalendarCard now={now} />
               </div>
               <div className="bento-row bottom-row">
-                <CheckinCard />
+                {!isApp && <CheckinCard />}
                 <CollectionCard {...actions} />
                 <MusicCard
                   onEdit={() => setEditor("tracks")}

@@ -66,6 +66,7 @@ try {
   // 首页只藏两张卡：「认识我」（hero）与「相册」（photo）；其余卡片沿用线上原样
   assert.equal(await page.locator(".hero-card").count(), 0, "App 首页不展示「认识我」hero 卡");
   assert.equal(await page.locator(".photo-card").count(), 0, "App 首页不展示「相册」卡");
+  assert.equal(await page.locator(".checkin-card").count(), 0, "App 首页不展示「今日签到」卡");
   assert.equal(await page.locator(".clock-card").count(), 1, "首张卡仍是本地时间");
   // 顶部：没有空白顶栏，状态栏下沿只压一条细线，内容紧贴细线开始并在这里截断
   const topLine = page.locator(".app-top-line");
@@ -415,6 +416,7 @@ try {
   assert.equal(await web.locator(".app-tabbar").count(), 0, "网页端没有底部 Tab");
   const webFab = web.locator(".web-download-fab");
   assert.equal(await webFab.isVisible(), true, "移动端网页右下角出现悬浮下载按钮");
+  assert.equal(await web.locator(".checkin-card").count(), 1, "移动端网页仍展示「今日签到」卡");
   const webFabBox = await webFab.boundingBox();
   assert.ok(webFabBox && webFabBox.x > 280 && webFabBox.y > 700, "在右下角");
   assert.equal(await webFab.getAttribute("href"), "/download/daoyiblog-android.apk");
