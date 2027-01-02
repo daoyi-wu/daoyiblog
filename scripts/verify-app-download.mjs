@@ -62,12 +62,16 @@ try {
   const m = await mobile.newPage();
   await m.goto(base);
   await m.locator(".site-footer").waitFor();
+  // 2027-01-02 起：移动端网页不再用页脚小字，改为右下角悬浮下载按钮
   const mFooter = m.locator(`.site-footer a[href="${href}"]`);
-  assert.equal(await mFooter.count(), 1, "移动端页脚应有下载链接");
-  const box = await mFooter.boundingBox();
-  assert.ok(box && box.x >= 0 && box.x + box.width <= 390, "移动端页脚下载链接不应溢出屏幕");
-  assert.ok(await mFooter.isVisible(), "移动端页脚下载链接应可见");
-  pass("移动端页脚下载链接 OK");
+  assert.equal(await mFooter.count(), 1, "页脚下载链接仍在（桌面端用）");
+  assert.equal(await mFooter.isVisible(), false, "移动端网页隐藏页脚那行小字");
+  const mFab = m.locator(".web-download-fab");
+  assert.equal(await mFab.isVisible(), true, "移动端网页右下角应有悬浮下载按钮");
+  assert.equal(await mFab.getAttribute("href"), href);
+  const fabBox = await mFab.boundingBox();
+  assert.ok(fabBox && fabBox.x > 300 && fabBox.y > 700, "悬浮下载按钮在右下角");
+  pass("移动端悬浮下载按钮 OK（页脚小字隐藏）");
   await m.screenshot({ path: join(shotDir, "app-download-footer-mobile.png"), fullPage: true });
 
   await m.locator(".header-contact > button.button.dark").click();

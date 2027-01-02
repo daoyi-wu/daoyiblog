@@ -1,11 +1,8 @@
 package fun.wudaoyi.blog;
 
 import android.os.Bundle;
-import android.view.View;
-import androidx.activity.EdgeToEdge;
-import androidx.core.graphics.Insets;
-import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
+import android.webkit.WebView;
+import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -13,20 +10,23 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        EdgeToEdge.enable(this);
 
-        // Capacitor 9 默认把系统栏 insets 透传给页面，但博客页面只处理了底部安全区；
-        // 这里把状态栏/刘海高度作为 WebView 的 padding，保证页头和底部内容不被系统栏遮挡。
-        // 旧版 WebView（< 140）时 Capacitor 已在 DecorView 上处理过，此处拿到的 insets 为 0，不会重复。
-        View webView = getBridge().getWebView();
-        ViewCompat.setOnApplyWindowInsetsListener(webView, (view, insets) -> {
-            Insets bars = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
-            );
-            // 底部交给页面已有的 env(safe-area-inset-bottom)，避免和手势条留白叠加
-            view.setPadding(bars.left, bars.top, bars.right, 0);
-            return insets;
+        // 安全区完全交给 Capacitor 9 的 SystemBars 插件处理：
+        // 新版 WebView 把系统栏 insets 透传给页面，页面用 CSS env(safe-area-inset-*) 留白；
+        // 旧版 WebView 由 Capacitor 在原生侧补 padding。这里不再自己给 WebView 加 padding，避免两套逻辑打架。
+
+        // 系统返回键：先把网页自己的历史（二级 / 三级页、列表、首页）逐层退掉，退无可退才退出 App。
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                if (webView != null && webView.canGoBack()) {
+                    webView.goBack();
+                    return;
+                }
+                setEnabled(false);
+                getOnBackPressedDispatcher().onBackPressed();
+            }
         });
-        ViewCompat.requestApplyInsets(webView);
     }
 }

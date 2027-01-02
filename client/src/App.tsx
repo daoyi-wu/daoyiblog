@@ -21,6 +21,21 @@ import {
 import { MusicCard, SectionPlayer } from "./components/Music";
 import { AdminBar, LoginDialog, ChangePasswordDialog } from "./components/Auth";
 import ArticleEditorPage from "./components/ArticleEditorPage";
+import {
+  AppAboutDetailPage,
+  AppAboutPage,
+  AppAvatarPage,
+  AppBulbFab,
+  AppMessagesPage,
+  AppMinePage,
+  AppSearchPage,
+  AppTabBar,
+  AppTopBar,
+  type AppTabKey,
+  type SearchScope,
+} from "./components/AppPages";
+import { isAppMode } from "./app-mode";
+import { readVisitor, saveVisitor, type VisitorProfile } from "./app-visitor";
 import type { EditorSection } from "./components/Editor";
 import {
   usePageNavigation,
@@ -59,6 +74,54 @@ function ModalFallback({ onClose }: { onClose: () => void }) {
     </Dialog>
   );
 }
+
+/* ---------------- App 模式（Android 壳）：hash 表示层级页面 ---------------- */
+type AppOverlay = "about" | "aboutDetail" | "avatar" | "messages" | "search" | null;
+type AppHash = {
+  mine: boolean;
+  overlay: AppOverlay;
+  scope: SearchScope;
+  q: string;
+};
+
+function readAppHash(): AppHash {
+  const empty: AppHash = { mine: false, overlay: null, scope: "articles", q: "" };
+  if (typeof location === "undefined") return empty;
+  const hash = location.hash.replace(/^#\/?/, "");
+  if (!hash) return empty;
+  const [path, query = ""] = hash.split("?");
+  const params = new URLSearchParams(query);
+  switch (path) {
+    case "mine":
+      return { ...empty, mine: true };
+    case "about":
+      return { ...empty, overlay: "about" };
+    case "about/detail":
+      return { ...empty, overlay: "aboutDetail" };
+    case "avatar":
+      return { ...empty, overlay: "avatar" };
+    case "messages":
+      return { ...empty, overlay: "messages" };
+    case "search": {
+      const scope = params.get("scope");
+      return {
+        ...empty,
+        overlay: "search",
+        scope: scope === "projects" || scope === "collections" ? scope : "articles",
+        q: params.get("q") || "",
+      };
+    }
+    default:
+      return empty;
+  }
+}
+
+const APP_SECTION_TITLE: Partial<Record<Page, string>> = {
+  projects: "项目",
+  articles: "文章",
+  collections: "收藏",
+};
+const APP_TAB_PAGES: Page[] = ["home", "projects", "articles", "collections"];
 export default function App() {
   const {
     home,
@@ -103,6 +166,51 @@ export default function App() {
     [articleHits, setArticleHits] = useState<HTMLElement[]>([]),
     [articleHitIndex, setArticleHitIndex] = useState(0);
   const route = usePageNavigation();
+  // —— App 专属状态（网页里这些都不生效）——
+  const isApp = isAppMode();
+  const [visitor, setVisitor] = useState<VisitorProfile | null>(() =>
+    isApp ? readVisitor() : null,
+  );
+  const [appHash, setAppHash] = useState<AppHash>(readAppHash);
+  useEffect(() => {
+    if (!isApp) return;
+    const sync = () => setAppHash(readAppHash());
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, [isApp]);
+  const updateVisitor = (patch: Partial<VisitorProfile>) =>
+    setVisitor((previous) => {
+      if (!previous) return previous;
+      const next = { ...previous, ...patch };
+      saveVisitor(next);
+      return next;
+    });
+  const openAppLayer = (path: string) => {
+    history.pushState({ appHash: true }, "", `#/${path}`);
+    setAppHash(readAppHash());
+  };
+  const goAppTab = (tab: AppTabKey) => {
+    if (tab === "mine") {
+      if (location.hash !== "#/mine") {
+        history.pushState({ appHash: true }, "", "#/mine");
+      }
+      setPanel(null);
+      setAppHash(readAppHash());
+      return;
+    }
+    setAppHash({ mine: false, overlay: null, scope: "articles", q: "" });
+    route.navigate(tab);
+  };
+  const appBack = () => {
+    const state = history.state as { appHash?: boolean } | null;
+    if (state && typeof state === "object" && state.appHash) {
+      history.back();
+      return;
+    }
+    // 冷启动直接落在层级页时没有可回退的历史，就回到它背后的列表页
+    history.replaceState(null, "", `${location.pathname}${location.search}`);
+    setAppHash(readAppHash());
+  };
   const readingArticle = route.page === "articles" && Boolean(route.id);
   const [inbox, setInbox] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
@@ -203,6 +311,8 @@ export default function App() {
     }
   }, [route.page, route.id, content?.profile.name, content?.articles]);
   const open = (kind: Panel, id?: string) => {
+    if (isApp && kind === "about") return openAppLayer("about");
+    if (isApp && kind === "contact") return openAppLayer("messages");
     if (Object.hasOwn(sectionNames, kind)) route.navigate(kind as Section, id);
     else setPanel({ kind, id });
   };
@@ -327,14 +437,62 @@ export default function App() {
         )}
       </div>
     );
+  const appLayerView = (() => {
+    if (!isApp || !appHash.overlay) return null;
+    switch (appHash.overlay) {
+      case "about":
+        return (
+          <AppAboutPage
+            onBack={appBack}
+            onDetail={() => openAppLayer("about/detail")}
+            onMessages={() => openAppLayer("messages")}
+          />
+        );
+      case "aboutDetail":
+        return (
+          <AppAboutDetailPage
+            onBack={appBack}
+            onMessages={() => openAppLayer("messages")}
+          />
+        );
+      case "avatar":
+        return visitor ? (
+          <AppAvatarPage
+            profile={visitor}
+            onChange={updateVisitor}
+            onBack={appBack}
+          />
+        ) : null;
+      case "messages":
+        return visitor ? (
+          <AppMessagesPage profile={visitor} onBack={appBack} />
+        ) : null;
+      case "search":
+        return (
+          <AppSearchPage
+            key={`search:${appHash.scope}`}
+            scope={appHash.scope}
+            initialQuery={appHash.q}
+            onBack={appBack}
+            onOpen={(id) => {
+              setAppHash({ mine: false, overlay: null, scope: appHash.scope, q: "" });
+              route.navigate(appHash.scope, id);
+            }}
+          />
+        );
+    }
+    return null;
+  })();
   return (
     <>
       <a className="skip-link" href="#main">
         跳到页面内容
       </a>
       <div
-        className={`site-shell ${route.page !== "home" ? "section-shell" : ""}`}
+        className={`site-shell ${route.page !== "home" ? "section-shell" : ""}${isApp ? " app-shell" : ""}`}
       >
+        {!isApp && (
+          <>
         <AdminBar
           onLogin={() => setLogin(true)}
           onMessages={() => setInbox(true)}
@@ -457,17 +615,50 @@ export default function App() {
             </button>
           </div>
         </header>
+          </>
+        )}
+        {isApp && !appHash.overlay &&
+          (appHash.mine ? (
+            <header className="app-topbar app-topbar-title">
+              <h1>我的</h1>
+            </header>
+          ) : route.page === "home" ? null : APP_SECTION_TITLE[route.page] ? (
+            <AppTopBar
+              placeholder={`搜索${APP_SECTION_TITLE[route.page]}…`}
+              onSearch={() => openAppLayer(`search?scope=${route.page}`)}
+              onBack={route.id ? () => history.back() : undefined}
+            />
+          ) : (
+            <AppTopBar
+              title={route.page === "photos" ? "相册" : "友链"}
+              onBack={() => history.back()}
+            />
+          ))}
         <main
           ref={main}
           id="main"
           tabIndex={-1}
           className={
-            route.page === "home"
-              ? "bento-grid"
-              : `section-page section-${route.page}`
+            isApp && (appHash.mine || appHash.overlay)
+              ? "app-page"
+              : route.page === "home"
+                ? "bento-grid"
+                : `section-page section-${route.page}`
           }
         >
-          {route.page === "home" ? (
+          {isApp && appLayerView ? (
+            appLayerView
+          ) : isApp && appHash.mine ? (
+            visitor && (
+              <AppMinePage
+                profile={visitor}
+                onAvatar={() => openAppLayer("avatar")}
+                onAbout={() => openAppLayer("about")}
+                onMessages={() => openAppLayer("messages")}
+                onLogin={() => setLogin(true)}
+              />
+            )
+          ) : route.page === "home" ? (
             <>
               <div className="bento-row top-row">
                 <Hero {...actions} />
@@ -503,6 +694,7 @@ export default function App() {
             </Suspense>
           )}
         </main>
+        {!isApp && (
         <footer className="site-footer">
           <span>
             © {zonedDay(now, editing ? content.location.timeZone : viewerTz).slice(0, 4)}{" "}
@@ -526,7 +718,30 @@ export default function App() {
             </button>
           </div>
         </footer>
+        )}
+        {isApp &&
+          !appHash.overlay &&
+          (appHash.mine || (APP_TAB_PAGES.includes(route.page) && !route.id)) && (
+            <AppTabBar
+              active={appHash.mine ? "mine" : (route.page as AppTabKey)}
+              onTab={goAppTab}
+            />
+          )}
+        {isApp && !appHash.overlay && !appHash.mine && route.page === "home" && (
+          <AppBulbFab onClick={() => openAppLayer("messages")} />
+        )}
       </div>
+      {!isApp && (
+        <a
+          className="web-download-fab"
+          href="/download/daoyiblog-android.apk"
+          download
+          aria-label="下载安卓 App"
+          title="下载安卓 App（APK）"
+        >
+          <Download size={20} strokeWidth={1.9} />
+        </a>
+      )}
       {panel && (
         <Suspense fallback={<ModalFallback onClose={() => setPanel(null)} />}>
           <ContentDialog
