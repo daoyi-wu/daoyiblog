@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">DaoYi Blog</string>
+    <string name="title_activity_main">DaoYi Blog</string>
+    <string name="package_name">fun.wudaoyi.blog</string>
+    <string name="custom_url_scheme">fun.wudaoyi.blog</string>
+</resources>

@@ -1,0 +1,18 @@
+{
+  "name": "daoyiblog-mobile",
+  "private": true,
+  "version": "1.0.0",
+  "description": "DaoYi Blog Android shell (Capacitor)",
+  "scripts": {
+    "sync": "cap sync android",
+    "open": "cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.2.1"
+  }
+}
