@@ -6,6 +6,7 @@ import {
   Mail,
   MessageSquare,
   RefreshCw,
+  Smartphone,
   Trash2,
 } from "lucide-react";
 import { messageSchema, type MessageInbox } from "../../../shared/model";
@@ -197,22 +198,28 @@ export function ContactDialog({ onClose }: { onClose: () => void }) {
           </button>
         </form>
       )}
-      {(social.wechat || social.xiaohongshu) && (
-        <div className="contact-socials">
-          <span>{labels.socials}</span>
-          <div>
-            {social.wechat && (
-              <span className="contact-wechat">微信 {social.wechat}</span>
-            )}
-            {social.xiaohongshu && (
-              <a href={social.xiaohongshu} target="_blank" rel="noreferrer">
-                小红书
-                <ArrowUpRight size={13} />
-              </a>
-            )}
-          </div>
+      <div className="contact-socials">
+        <span>{social.wechat || social.xiaohongshu ? labels.socials : "客户端"}</span>
+        <div>
+          {social.wechat && (
+            <span className="contact-wechat">微信 {social.wechat}</span>
+          )}
+          {social.xiaohongshu && (
+            <a href={social.xiaohongshu} target="_blank" rel="noreferrer">
+              小红书
+              <ArrowUpRight size={13} />
+            </a>
+          )}
+          <a
+            href="/download/daoyiblog-android.apk"
+            download
+            title="安卓 App 安装包（APK）"
+          >
+            <Smartphone size={13} />
+            安卓 App
+          </a>
         </div>
-      )}
+      </div>
     </Dialog>
   );
 }

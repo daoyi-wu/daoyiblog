@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState, useEffect, useRef } from "react";
-import { ArrowUpRight, ArrowRight, Search } from "lucide-react";
+import { ArrowUpRight, ArrowRight, Download, Search } from "lucide-react";
 import { useSite } from "./store";
 import { watchSiteDay } from "./daily-refresh";
 import { themeCatAsset, useSiteTheme } from "./theme";
@@ -510,6 +510,15 @@ export default function App() {
           </span>
           {route.page !== "home" && <SectionPlayer />}
           <div>
+            <a
+              className="footer-app-link"
+              href="/download/daoyiblog-android.apk"
+              download
+              title="下载安卓 App（APK）"
+            >
+              <Download size={11} />
+              安卓 App
+            </a>
             <button onClick={() => setLogin(true)}>
               {auth?.authenticated
                 ? content.labels.footer.administrator

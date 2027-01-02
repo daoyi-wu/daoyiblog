@@ -1392,6 +1392,17 @@ img.project-cover {
 .site-footer button {
   font-size: 9px;
 }
+.site-footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9px;
+  color: var(--theme-muted, #96998d);
+  white-space: nowrap;
+}
+.site-footer a:hover {
+  color: var(--theme-focus, #56763c);
+}
 .site-footer > span {
   white-space: nowrap;
 }
