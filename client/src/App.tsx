@@ -172,6 +172,7 @@ export default function App() {
     isApp ? readVisitor() : null,
   );
   const [appHash, setAppHash] = useState<AppHash>(readAppHash);
+  const [appScrolled, setAppScrolled] = useState(false);
   useEffect(() => {
     if (!isApp) return;
     const sync = () => setAppHash(readAppHash());
@@ -294,6 +295,7 @@ export default function App() {
     if (changedPage || changedDetail) {
       main.current?.scrollTo({ top: 0 });
       window.scrollTo({ top: 0 });
+      setAppScrolled(false);
     }
     setPanel(null);
     if (content) {
@@ -489,7 +491,7 @@ export default function App() {
         跳到页面内容
       </a>
       <div
-        className={`site-shell ${route.page !== "home" ? "section-shell" : ""}${isApp ? " app-shell" : ""}`}
+        className={`site-shell ${route.page !== "home" ? "section-shell" : ""}${isApp ? " app-shell" : ""}${isApp && appScrolled ? " is-scrolled" : ""}`}
       >
         {!isApp && (
           <>
@@ -622,7 +624,10 @@ export default function App() {
             <header className="app-topbar app-topbar-title">
               <h1>我的</h1>
             </header>
-          ) : route.page === "home" ? null : APP_SECTION_TITLE[route.page] ? (
+          ) : route.page === "home" ? (
+            // 首页没有空白顶栏：状态栏下沿只压一条 1px 细线，内容紧贴着它往下滚
+            <div className="app-top-line" aria-hidden="true" />
+          ) : APP_SECTION_TITLE[route.page] ? (
             <AppTopBar
               placeholder={`搜索${APP_SECTION_TITLE[route.page]}…`}
               onSearch={() => openAppLayer(`search?scope=${route.page}`)}
@@ -638,6 +643,11 @@ export default function App() {
           ref={main}
           id="main"
           tabIndex={-1}
+          onScroll={(event) => {
+            if (!isApp) return;
+            const next = event.currentTarget.scrollTop > 4;
+            setAppScrolled((previous) => (previous === next ? previous : next));
+          }}
           className={
             isApp && (appHash.mine || appHash.overlay)
               ? "app-page"
@@ -661,8 +671,8 @@ export default function App() {
           ) : route.page === "home" ? (
             <>
               <div className="bento-row top-row">
-                <Hero {...actions} />
-                <PhotoCard {...actions} />
+                {!isApp && <Hero {...actions} />}
+                {!isApp && <PhotoCard {...actions} />}
                 <ClockCard now={now} edit={setEditor} />
               </div>
               <div className="bento-row middle-row">

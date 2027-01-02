@@ -54,7 +54,34 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.classList.contains("is-app")), true, "html.is-app");
   assert.equal(await page.locator(".site-header").count(), 0, "App 里不渲染网页页头/logo");
   assert.equal(await page.locator(".site-footer").count(), 0, "App 里不渲染网页页脚");
-  assert.equal(await page.locator(".hero-card").count(), 1, "首页复用现有 bento 卡片");
+  // 首页只藏两张卡：「认识我」（hero）与「相册」（photo）；其余卡片沿用线上原样
+  assert.equal(await page.locator(".hero-card").count(), 0, "App 首页不展示「认识我」hero 卡");
+  assert.equal(await page.locator(".photo-card").count(), 0, "App 首页不展示「相册」卡");
+  assert.equal(await page.locator(".clock-card").count(), 1, "首张卡仍是本地时间");
+  // 顶部：没有空白顶栏，状态栏下沿只压一条细线，内容紧贴细线开始并在这里截断
+  const topLine = page.locator(".app-top-line");
+  assert.equal(await topLine.count(), 1, "首页有一条顶部细线");
+  assert.equal(await page.locator(".app-topbar").count(), 0, "首页没有空白顶栏");
+  assert.equal(await page.locator("#main .app-top-line").count(), 0, "细线不在滚动区里（固定不随内容走）");
+  const lineBox = await topLine.boundingBox();
+  const mainTop = await page.locator("#main").evaluate((el) => el.getBoundingClientRect().top);
+  assert.ok(lineBox && Math.abs(lineBox.y + lineBox.height - mainTop) < 2, "细线紧贴内容区上沿");
+  assert.ok(lineBox.height <= 6, "没有空白条（安全区为 0 时细线只有 1px）：" + lineBox.height);
+  const firstCardTop = await page.locator(".clock-card").evaluate((el) => el.getBoundingClientRect().top);
+  assert.ok(firstCardTop - mainTop <= 16, "第一张卡紧贴细线下方（约 12px 间距）：" + (firstCardTop - mainTop));
+  // 上滑：内容被细线截住，不会顶进状态栏区域
+  await page.evaluate(() => { document.getElementById("main").scrollTop = 400; });
+  await delay(200);
+  const afterScroll = await page.evaluate(() => {
+    const line = document.querySelector(".app-top-line").getBoundingClientRect();
+    const card = document.querySelector(".clock-card").getBoundingClientRect();
+    return { lineBottom: line.bottom, cardTop: card.top, shellScrolled: document.querySelector(".site-shell").classList.contains("is-scrolled") };
+  });
+  assert.ok(afterScroll.cardTop < afterScroll.lineBottom, "上滑后卡片确实滚到细线下面（被截断）");
+  assert.equal(afterScroll.shellScrolled, true, "上滑后顶部细线加了一层投影");
+  assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById("main")).overflowY), "auto", "滚动区自己裁切内容");
+  await page.evaluate(() => { document.getElementById("main").scrollTop = 0; });
+  await delay(150);
   const tabs = await page.locator(".app-tabbar .app-tab").allTextContents();
   assert.deepEqual(tabs.map((t) => t.trim()), ["首页", "项目", "文章", "收藏", "我的"], "底部 5 项 Tab");
   assert.equal(await page.locator(".app-tabbar .app-tab.active").innerText(), "首页");
@@ -83,7 +110,7 @@ try {
   });
   assert.equal(homeScroll.overflowY, "auto", "App 首页由 main 自己滚动");
   await page.screenshot({ path: join(shots, "01-home.png") });
-  pass("首页：无 logo/无检索、bento 复用、底栏 5 项、小灯泡悬浮淡态");
+  pass("首页：无空白顶栏只有细线、藏认识我/相册、底栏 5 项、小灯泡悬浮淡态");
 
   /* ---------- 2. 项目 / 文章 / 收藏 列表 ---------- */
   await page.locator(".app-tab", { hasText: "项目" }).click();
@@ -93,22 +120,90 @@ try {
   assert.equal(await page.locator(".section-heading").evaluate((el) => getComputedStyle(el).display), "none", "列表页不显示网页大标题");
   await page.locator(".project-list > button").first().waitFor();
   assert.equal(await page.locator(".app-tab.active").innerText(), "项目");
+  const proj = await page.evaluate(() => {
+    const btn = document.querySelector(".project-list > button");
+    const r = btn.getBoundingClientRect();
+    const cover = btn.querySelector("img, .image-fallback, .project-cover-placeholder");
+    const cr = cover.getBoundingClientRect();
+    const idx = btn.querySelector(".project-index").getBoundingClientRect();
+    return { h: Math.round(r.height), coverH: Math.round(cr.height), coverW: Math.round(cr.width), full: Math.abs(cr.width - (r.width - 2)) < 1, idxOnCover: idx.top >= cr.top - 1 && idx.bottom <= cr.bottom + 1, radius: getComputedStyle(btn).borderRadius };
+  });
+  assert.ok(proj.h >= 130 && proj.h <= 200, "项目卡是中等高度（约 150–180px）：" + proj.h);
+  assert.ok(proj.coverH >= 80 && proj.coverH <= 90, "项目封面压成 84px 封面条：" + proj.coverH);
+  assert.equal(proj.full, true, "封面条整宽铺满卡片：" + proj.coverW);
+  assert.equal(proj.idxOnCover, true, "序号落在封面条上");
+  assert.equal(proj.radius, "16px");
   await page.screenshot({ path: join(shots, "02-projects.png") });
-  pass("项目页：满宽检索栏 + 现有项目卡片，无大标题");
+  pass(`项目页：满宽检索条 + 封面条中卡（${proj.h}px 一张，封面 ${proj.coverH}px）`);
 
   await page.locator(".app-tab", { hasText: "文章" }).click();
   await page.locator(".article-archive-card").first().waitFor();
   assert.equal((await page.locator(".app-search-pill").innerText()).trim(), "搜索文章…");
   assert.equal(await page.locator(".app-tab.active").innerText(), "文章");
+  const art = await page.evaluate(() => {
+    const cards = [...document.querySelectorAll(".article-archive-card")];
+    const first = cards[0];
+    const r = first.getBoundingClientRect();
+    const content = first.querySelector(".article-card-content").getBoundingClientRect();
+    const cover = first.querySelector(".article-card-cover");
+    const cr = cover ? cover.getBoundingClientRect() : null;
+    const textOnly = cards.find((c) => c.querySelector(".article-card-cover > span"));
+    return {
+      h: Math.round(r.height),
+      minH: Math.min(...cards.map((c) => Math.round(c.getBoundingClientRect().height))),
+      maxH: Math.max(...cards.map((c) => Math.round(c.getBoundingClientRect().height))),
+      count: cards.length,
+      radius: getComputedStyle(first).borderRadius,
+      dir: getComputedStyle(first).flexDirection,
+      coverOnRight: cr ? cr.left >= content.right - 1 : null,
+      coverSize: cr ? [Math.round(cr.width), Math.round(cr.height)] : null,
+      textOnlyHidden: textOnly ? getComputedStyle(textOnly.querySelector(".article-card-cover")).display === "none" : "n/a",
+      statsHidden: getComputedStyle(first.querySelector(".article-card-stats")).display === "none",
+      tagHidden: first.querySelector(".article-card-meta .article-tag") ? getComputedStyle(first.querySelector(".article-card-meta .article-tag")).display === "none" : "n/a",
+    };
+  });
+  assert.ok(art.minH >= 84 && art.maxH <= 135, `文章卡是圆角长方形横卡（最矮 ${art.minH}px / 最高 ${art.maxH}px）`);
+  assert.equal(art.radius, "16px");
+  assert.equal(art.dir, "row", "左文字右小图横向排布");
+  if (art.coverOnRight !== null) assert.equal(art.coverOnRight, true, "缩略图在右侧");
+  if (art.coverSize) assert.deepEqual(art.coverSize, [72, 72], "缩略图 72×72");
+  assert.equal(art.statsHidden, true, "卡片不再显示阅读/点赞/评论一行");
+  if (art.tagHidden !== "n/a") assert.equal(art.tagHidden, true, "只留一个分类小胶囊，不堆 #标签");
+  if (art.textOnlyHidden !== "n/a") assert.equal(art.textOnlyHidden, true, "无封面文章不占缩略图位");
+  const perScreen = Math.floor(844 / (art.minH + 10));
+  assert.ok(perScreen >= 5, "一屏能看到 5 张以上：" + perScreen);
   await page.screenshot({ path: join(shots, "03-articles.png") });
-  pass("文章页：满宽检索栏 + 现有文章卡片");
+  pass(`文章页：满宽检索条 + 圆角长方形横卡（${art.count} 张，${art.minH}–${art.maxH}px，一屏约 ${perScreen} 张）`);
 
   await page.locator(".app-tab", { hasText: "收藏" }).click();
   await page.locator(".collection-list article").first().waitFor();
   assert.equal((await page.locator(".app-search-pill").innerText()).trim(), "搜索收藏…");
   assert.equal(await page.locator(".app-tab.active").innerText(), "收藏");
+  const fav = await page.evaluate(() => {
+    const cards = [...document.querySelectorAll(".collection-list article")];
+    const a = cards[0].getBoundingClientRect(), b = cards[1].getBoundingClientRect();
+    const img = cards[0].querySelector("img, .image-fallback");
+    const desc = cards[0].querySelector("p");
+    return {
+      cols: cards.length > 1 && Math.abs(a.top - b.top) < 2 && b.left > a.right - 2,
+      w: Math.round(a.width),
+      hMinCover: Math.min(...cards.filter((c) => c.querySelector("img, .image-fallback")).map((c) => Math.round(c.getBoundingClientRect().height))),
+      hMaxCover: Math.max(...cards.filter((c) => c.querySelector("img, .image-fallback")).map((c) => Math.round(c.getBoundingClientRect().height))),
+      hNoCover: cards.some((c) => !c.querySelector("img, .image-fallback")) ? Math.min(...cards.filter((c) => !c.querySelector("img, .image-fallback")).map((c) => Math.round(c.getBoundingClientRect().height))) : null,
+      coverH: img ? Math.round(img.getBoundingClientRect().height) : null,
+      descHidden: desc ? getComputedStyle(desc).display === "none" : "n/a",
+      radius: getComputedStyle(cards[0]).borderRadius,
+    };
+  });
+  assert.equal(fav.cols, true, "收藏改成两列");
+  assert.ok(fav.w >= 165 && fav.w <= 180, "两列卡片宽度约 173px：" + fav.w);
+  assert.ok(fav.hMinCover >= 140 && fav.hMaxCover <= 200, `带封面的收藏中卡约 150–180px（${fav.hMinCover}–${fav.hMaxCover}）`);
+  if (fav.hNoCover !== null) assert.ok(fav.hNoCover >= 80 && fav.hNoCover < fav.hMinCover, "无封面收藏卡自动变矮：" + fav.hNoCover);
+  assert.ok(fav.coverH === null || (fav.coverH >= 88 && fav.coverH <= 96), "封面 92px：" + fav.coverH);
+  if (fav.descHidden !== "n/a") assert.equal(fav.descHidden, true, "列表卡不堆描述文字");
+  assert.equal(fav.radius, "16px");
   await page.screenshot({ path: join(shots, "04-collections.png") });
-  pass("收藏页：满宽检索栏 + 现有收藏卡片");
+  pass(`收藏页：满宽检索条 + 两列中卡（${fav.w}px 宽，带封面 ${fav.hMinCover}–${fav.hMaxCover}px）`);
 
   /* ---------- 3. 搜索 ---------- */
   await page.locator(".app-tab", { hasText: "文章" }).click();
@@ -180,6 +275,9 @@ try {
   assert.equal(stats.length, 4, "统计 4 列");
   assert.ok(stats[3].includes("总字数"), "第四列是总字数(万)：" + stats[3]);
   assert.equal(await page.locator(".app-about-intro").count(), 1, "有首页问候语");
+  const aboutPhoto = page.locator(".app-about-avatar img");
+  assert.equal(await aboutPhoto.count(), 1, "关于博主卡片显示站长真实照片，不是姓名首字");
+  assert.ok((await aboutPhoto.getAttribute("src")).startsWith("/api/media/"), "照片来自站点媒体库");
   assert.equal(await page.locator(".app-about-card .app-detail-p").count(), 0, "综合卡片不再直接堆长文");
   await page.screenshot({ path: join(shots, "08-about.png") });
   await page.locator(".app-about-detail-row").click();

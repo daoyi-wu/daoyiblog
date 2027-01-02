@@ -14,7 +14,7 @@ import {
   User,
   X,
 } from "lucide-react";
-import { messageSchema, type HomeContent } from "../../../shared/model";
+import { mediaUrl, messageSchema, type HomeContent } from "../../../shared/model";
 import { ApiError, request } from "../api";
 import { useSite } from "../store";
 import { appVersion } from "../app-mode";
@@ -516,6 +516,9 @@ export function AppAboutPage({
   const intro =
     profile.introduction.replace(/\s*\n\s*/g, " ").trim() || profile.description.trim();
   const pad2 = (value: number) => String(value).padStart(2, "0");
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  useEffect(() => setAvatarFailed(false), [profile.avatarId]);
+  const avatarSrc = profile.avatarId ? mediaUrl(profile.avatarId, "thumb") : "";
 
   return (
     <div className="app-layer">
@@ -524,7 +527,15 @@ export function AppAboutPage({
         <section className="app-about-card">
           <div className="app-about-head">
             <span className="app-about-avatar">
-              {profile.name.trim().slice(0, 1) || "道"}
+              {avatarSrc && !avatarFailed ? (
+                <img
+                  src={avatarSrc}
+                  alt={`${profile.name} 的个人头像`}
+                  onError={() => setAvatarFailed(true)}
+                />
+              ) : (
+                profile.name.trim().slice(0, 1) || "道"
+              )}
             </span>
             <div>
               <h4>{profile.name}</h4>
