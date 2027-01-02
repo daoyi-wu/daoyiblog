@@ -34,7 +34,7 @@ export type AppTabKey = "home" | "projects" | "articles" | "collections" | "mine
 const SCOPE_LABEL: Record<SearchScope, string> = {
   articles: "文章",
   projects: "项目",
-  collections: "收藏",
+  collections: "收集",
 };
 
 const wordCount = (article: { title: string; summary: string; body: string }) =>
@@ -173,7 +173,7 @@ const TABS: {
   },
   {
     key: "collections",
-    label: "收藏",
+    label: "收集",
     line: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <path d="M6.5 3.5h11c.6 0 1 .4 1 1V20c0 .5-.6.8-1 .5L12 16.8l-5.5 3.7c-.4.3-1 0-1-.5V4.5c0-.6.4-1 1-1Z" />
@@ -989,7 +989,7 @@ export function AppSearchPage({
                       </h4>
                       <p>{item.description}</p>
                       <div className="app-result-meta">
-                        <span>{item.kind || "收藏"}</span>
+                        <span>{item.kind || "收集"}</span>
                         <span>查看详情</span>
                       </div>
                     </>

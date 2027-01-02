@@ -34,7 +34,7 @@ import {
   type AppTabKey,
   type SearchScope,
 } from "./components/AppPages";
-import { isAppMode } from "./app-mode";
+import { isAppMode, openInDefaultBrowser } from "./app-mode";
 import { readVisitor, saveVisitor, type VisitorProfile } from "./app-visitor";
 import type { EditorSection } from "./components/Editor";
 import {
@@ -119,7 +119,7 @@ function readAppHash(): AppHash {
 const APP_SECTION_TITLE: Partial<Record<Page, string>> = {
   projects: "项目",
   articles: "文章",
-  collections: "收藏",
+  collections: "收集",
 };
 const APP_TAB_PAGES: Page[] = ["home", "projects", "articles", "collections"];
 export default function App() {
@@ -477,6 +477,13 @@ export default function App() {
             initialQuery={appHash.q}
             onBack={appBack}
             onOpen={(id) => {
+              if (appHash.scope === "collections") {
+                const item = content?.collections.find((c) => c.id === id);
+                if (item?.url) {
+                  openInDefaultBrowser(item.url);
+                  return;
+                }
+              }
               setAppHash({ mine: false, overlay: null, scope: appHash.scope, q: "" });
               route.navigate(appHash.scope, id);
             }}

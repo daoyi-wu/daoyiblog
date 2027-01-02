@@ -5,7 +5,7 @@ const config: CapacitorConfig = {
   appName: "DaoYi Blog",
   webDir: "www",
   // 让网页认出「在 App 里」：UA 追加 DaoYiApp/<版本>，网页据此启用底部 Tab 等 App 专属布局。
-  appendUserAgent: "DaoYiApp/1.0.1",
+  appendUserAgent: "DaoYiApp/1.0.2",
   server: {
     url: "https://wudaoyi.fun",
     cleartext: false,

@@ -14,7 +14,7 @@ const base = `http://127.0.0.1:${port}`;
 const edge = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 const APP_UA =
-  "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 DaoYiApp/1.0.1";
+  "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 DaoYiApp/1.0.2";
 const WEB_UA =
   "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
 let server, browser;
@@ -44,6 +44,15 @@ try {
     isMobile: true,
   });
   const page = await context.newPage();
+  // 模拟安卓原生桥：收集卡片的外部链接应交给系统默认浏览器，不留在 WebView 内
+  await page.addInitScript(() => {
+    window.__nativeOpened = [];
+    window.DaoYiNative = {
+      openInBrowser: (url) => {
+        window.__nativeOpened.push(url);
+      },
+    };
+  });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(`${base}/`, { waitUntil: "domcontentloaded" });
@@ -83,7 +92,7 @@ try {
   await page.evaluate(() => { document.getElementById("main").scrollTop = 0; });
   await delay(150);
   const tabs = await page.locator(".app-tabbar .app-tab").allTextContents();
-  assert.deepEqual(tabs.map((t) => t.trim()), ["首页", "项目", "文章", "收藏", "我的"], "底部 5 项 Tab");
+  assert.deepEqual(tabs.map((t) => t.trim()), ["首页", "项目", "文章", "收集", "我的"], "底部 5 项 Tab");
   assert.equal(await page.locator(".app-tabbar .app-tab.active").innerText(), "首页");
   assert.equal(await page.locator(".app-search-pill").count(), 0, "首页不放检索栏");
   const fab = page.locator(".app-bulb-fab");
@@ -112,7 +121,7 @@ try {
   await page.screenshot({ path: join(shots, "01-home.png") });
   pass("首页：无空白顶栏只有细线、藏认识我/相册、底栏 5 项、小灯泡悬浮淡态");
 
-  /* ---------- 2. 项目 / 文章 / 收藏 列表 ---------- */
+  /* ---------- 2. 项目 / 文章 / 收集 列表 ---------- */
   await page.locator(".app-tab", { hasText: "项目" }).click();
   await page.locator(".app-search-pill").waitFor();
   assert.equal(new URL(page.url()).pathname, "/projects");
@@ -128,13 +137,15 @@ try {
     const idx = btn.querySelector(".project-index").getBoundingClientRect();
     return { h: Math.round(r.height), coverH: Math.round(cr.height), coverW: Math.round(cr.width), full: Math.abs(cr.width - (r.width - 2)) < 1, idxOnCover: idx.top >= cr.top - 1 && idx.bottom <= cr.bottom + 1, radius: getComputedStyle(btn).borderRadius };
   });
-  assert.ok(proj.h >= 130 && proj.h <= 200, "项目卡是中等高度（约 150–180px）：" + proj.h);
-  assert.ok(proj.coverH >= 80 && proj.coverH <= 90, "项目封面压成 84px 封面条：" + proj.coverH);
+  assert.ok(proj.h >= 185 && proj.h <= 220, "项目卡加高到约 200px（一屏 3–4 张）：" + proj.h);
+  assert.ok(proj.coverH >= 120 && proj.coverH <= 132, "项目封面条 126px：" + proj.coverH);
   assert.equal(proj.full, true, "封面条整宽铺满卡片：" + proj.coverW);
   assert.equal(proj.idxOnCover, true, "序号落在封面条上");
   assert.equal(proj.radius, "16px");
   await page.screenshot({ path: join(shots, "02-projects.png") });
-  pass(`项目页：满宽检索条 + 封面条中卡（${proj.h}px 一张，封面 ${proj.coverH}px）`);
+  const projPerScreen = Math.floor(726 / (proj.h + 12));
+  assert.ok(projPerScreen >= 3 && projPerScreen <= 4, "一屏 3–4 个项目：" + projPerScreen);
+  pass(`项目页：满宽检索条 + 封面条中卡（${proj.h}px 一张，封面 ${proj.coverH}px，一屏 ${projPerScreen} 个）`);
 
   await page.locator(".app-tab", { hasText: "文章" }).click();
   await page.locator(".article-archive-card").first().waitFor();
@@ -175,10 +186,10 @@ try {
   await page.screenshot({ path: join(shots, "03-articles.png") });
   pass(`文章页：满宽检索条 + 圆角长方形横卡（${art.count} 张，${art.minH}–${art.maxH}px，一屏约 ${perScreen} 张）`);
 
-  await page.locator(".app-tab", { hasText: "收藏" }).click();
+  await page.locator(".app-tab", { hasText: "收集" }).click();
   await page.locator(".collection-list article").first().waitFor();
-  assert.equal((await page.locator(".app-search-pill").innerText()).trim(), "搜索收藏…");
-  assert.equal(await page.locator(".app-tab.active").innerText(), "收藏");
+  assert.equal((await page.locator(".app-search-pill").innerText()).trim(), "搜索收集…");
+  assert.equal(await page.locator(".app-tab.active").innerText(), "收集");
   const fav = await page.evaluate(() => {
     const cards = [...document.querySelectorAll(".collection-list article")];
     const a = cards[0].getBoundingClientRect(), b = cards[1].getBoundingClientRect();
@@ -195,15 +206,24 @@ try {
       radius: getComputedStyle(cards[0]).borderRadius,
     };
   });
-  assert.equal(fav.cols, true, "收藏改成两列");
+  assert.equal(fav.cols, true, "收集改成两列");
   assert.ok(fav.w >= 165 && fav.w <= 180, "两列卡片宽度约 173px：" + fav.w);
-  assert.ok(fav.hMinCover >= 140 && fav.hMaxCover <= 200, `带封面的收藏中卡约 150–180px（${fav.hMinCover}–${fav.hMaxCover}）`);
-  if (fav.hNoCover !== null) assert.ok(fav.hNoCover >= 80 && fav.hNoCover < fav.hMinCover, "无封面收藏卡自动变矮：" + fav.hNoCover);
+  assert.ok(fav.hMinCover >= 140 && fav.hMaxCover <= 200, `带封面的收集中卡约 150–180px（${fav.hMinCover}–${fav.hMaxCover}）`);
+  if (fav.hNoCover !== null) assert.ok(fav.hNoCover >= 80 && fav.hNoCover < fav.hMinCover, "无封面收集卡自动变矮：" + fav.hNoCover);
   assert.ok(fav.coverH === null || (fav.coverH >= 88 && fav.coverH <= 96), "封面 92px：" + fav.coverH);
   if (fav.descHidden !== "n/a") assert.equal(fav.descHidden, true, "列表卡不堆描述文字");
   assert.equal(fav.radius, "16px");
   await page.screenshot({ path: join(shots, "04-collections.png") });
-  pass(`收藏页：满宽检索条 + 两列中卡（${fav.w}px 宽，带封面 ${fav.hMinCover}–${fav.hMaxCover}px）`);
+  pass(`收集页：满宽检索条 + 两列中卡（${fav.w}px 宽，带封面 ${fav.hMinCover}–${fav.hMaxCover}px）`);
+
+  // 收集里的链接一律交给系统默认浏览器，包括与站点同源的 /atlas/ 地图链接
+  const beforeUrl = page.url();
+  await page.locator(".collection-open", { hasText: "MDN Web Docs" }).click();
+  assert.deepEqual(await page.evaluate(() => window.__nativeOpened), ["https://developer.mozilla.org/zh-CN/"], "点击收集卡片调原生默认浏览器，不在 App 内打开详情");
+  assert.equal(page.url(), beforeUrl, "App 页面没有跳走");
+  await page.evaluate(() => window.DaoYiNative.openInBrowser("https://wudaoyi.fun/atlas/"));
+  assert.deepEqual(await page.evaluate(() => window.__nativeOpened.slice(-1)), ["https://wudaoyi.fun/atlas/"], "同源 /atlas/ 地图链接同样交给系统浏览器");
+  pass("收集链接：全部走手机默认浏览器（含同源 Map 链接），不留在 App WebView");
 
   /* ---------- 3. 搜索 ---------- */
   await page.locator(".app-tab", { hasText: "文章" }).click();

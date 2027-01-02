@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, Paperclip, Download, FileDown, Copy, Plus } from "lucide-react";
 import { useSite } from "../store";
+import { isAppMode, openInDefaultBrowser } from "../app-mode";
 import { mediaUrl } from "../../../shared/model";
 import { buildPromoPrompt, downloadArticleMarkdown } from "../articleExport";
 import { Dialog, SafeImage, Empty, Cat, EditButton } from "./Common";
@@ -775,6 +776,11 @@ function ContentBody({
                 href={collection.url}
                 target="_blank"
                 rel="noreferrer"
+                onClick={(event) => {
+                  if (!isAppMode()) return;
+                  event.preventDefault();
+                  openInDefaultBrowser(collection.url);
+                }}
               >
                 {readingLabels.viewSource}
                 <ArrowUpRight size={16} />
@@ -803,7 +809,13 @@ function ContentBody({
                         <button
                           className="collection-open"
                           aria-label={`查看${c.title}`}
-                          onClick={() => setSelected(c.id)}
+                          onClick={() => {
+                            if (isAppMode() && c.url) {
+                              openInDefaultBrowser(c.url);
+                              return;
+                            }
+                            setSelected(c.id);
+                          }}
                         >
                           {c.title}
                         </button>
@@ -816,7 +828,8 @@ function ContentBody({
                         className="collection-detail-hint"
                         aria-hidden="true"
                       >
-                        查看详情 <ArrowUpRight size={15} />
+                        {isAppMode() && c.url ? "打开链接" : "查看详情"}{" "}
+                        <ArrowUpRight size={15} />
                       </span>
                       {c.url && (
                         <a
@@ -824,6 +837,11 @@ function ContentBody({
                           href={c.url}
                           target="_blank"
                           rel="noreferrer"
+                          onClick={(event) => {
+                            if (!isAppMode()) return;
+                            event.preventDefault();
+                            openInDefaultBrowser(c.url);
+                          }}
                         >
                           查看来源
                           <ArrowUpRight size={15} />
