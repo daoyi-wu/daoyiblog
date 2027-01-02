@@ -809,13 +809,7 @@ function ContentBody({
                         <button
                           className="collection-open"
                           aria-label={`查看${c.title}`}
-                          onClick={() => {
-                            if (isAppMode() && c.url) {
-                              openInDefaultBrowser(c.url);
-                              return;
-                            }
-                            setSelected(c.id);
-                          }}
+                          onClick={() => setSelected(c.id)}
                         >
                           {c.title}
                         </button>
@@ -828,8 +822,7 @@ function ContentBody({
                         className="collection-detail-hint"
                         aria-hidden="true"
                       >
-                        {isAppMode() && c.url ? "打开链接" : "查看详情"}{" "}
-                        <ArrowUpRight size={15} />
+                        查看详情 <ArrowUpRight size={15} />
                       </span>
                       {c.url && (
                         <a

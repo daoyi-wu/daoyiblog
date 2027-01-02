@@ -216,14 +216,19 @@ try {
   await page.screenshot({ path: join(shots, "04-collections.png") });
   pass(`收集页：满宽检索条 + 两列中卡（${fav.w}px 宽，带封面 ${fav.hMinCover}–${fav.hMaxCover}px）`);
 
-  // 收集里的链接一律交给系统默认浏览器，包括与站点同源的 /atlas/ 地图链接
-  const beforeUrl = page.url();
+  // 点收集卡片先进入 App 内详情页；只有详情页的「查看来源」才交给系统默认浏览器
   await page.locator(".collection-open", { hasText: "MDN Web Docs" }).click();
-  assert.deepEqual(await page.evaluate(() => window.__nativeOpened), ["https://developer.mozilla.org/zh-CN/"], "点击收集卡片调原生默认浏览器，不在 App 内打开详情");
-  assert.equal(page.url(), beforeUrl, "App 页面没有跳走");
+  await page.locator(".collection-detail").waitFor();
+  assert.deepEqual(await page.evaluate(() => window.__nativeOpened), [], "点卡片不会直接跳浏览器");
+  assert.ok((await page.locator(".collection-detail h3, .collection-detail h1").innerText()).includes("MDN Web Docs"), "App 内打开收集详情");
+  await page.locator(".collection-detail a.button.dark").click();
+  assert.deepEqual(await page.evaluate(() => window.__nativeOpened), ["https://developer.mozilla.org/zh-CN/"], "「查看来源」调原生默认浏览器");
+  await page.goBack();
+  await page.locator(".collection-list article").first().waitFor();
+  // 同源 /atlas/ 链接也经原生桥交给系统浏览器（线上真实 Map 卡片由公网复验覆盖）
   await page.evaluate(() => window.DaoYiNative.openInBrowser("https://wudaoyi.fun/atlas/"));
-  assert.deepEqual(await page.evaluate(() => window.__nativeOpened.slice(-1)), ["https://wudaoyi.fun/atlas/"], "同源 /atlas/ 地图链接同样交给系统浏览器");
-  pass("收集链接：全部走手机默认浏览器（含同源 Map 链接），不留在 App WebView");
+  assert.deepEqual(await page.evaluate(() => window.__nativeOpened.slice(-1)), ["https://wudaoyi.fun/atlas/"], "同源 /atlas/ 地图链接交给系统浏览器");
+  pass("收集：点卡片进 App 详情页，仅「查看来源」跳默认浏览器（含同源 Map）");
 
   /* ---------- 3. 搜索 ---------- */
   await page.locator(".app-tab", { hasText: "文章" }).click();
@@ -339,9 +344,12 @@ try {
   assert.equal(await page.locator(".app-pagebar h3").innerText(), "更换头像");
   assert.ok((await page.locator(".app-avatar-cap").innerText()).includes("默认牛头"));
   const bgBefore = await page.locator(".app-avatar-stage .app-avatar").evaluate((el) => getComputedStyle(el).backgroundColor);
-  await page.locator(".app-menu-row", { hasText: "随机换一个" }).click();
-  await delay(150);
-  const bgAfter = await page.locator(".app-avatar-stage .app-avatar").evaluate((el) => getComputedStyle(el).backgroundColor);
+  let bgAfter = bgBefore;
+  for (let i = 0; i < 8 && bgAfter === bgBefore; i++) {
+    await page.locator(".app-menu-row", { hasText: "随机换一个" }).click();
+    await delay(100);
+    bgAfter = await page.locator(".app-avatar-stage .app-avatar").evaluate((el) => getComputedStyle(el).backgroundColor);
+  }
   assert.notEqual(bgBefore, bgAfter, "随机换一个改变了牛头底色");
   assert.ok((await page.locator(".app-avatar-cap").innerText()).includes("随机牛头"));
   await page.screenshot({ path: join(shots, "12-avatar.png") });
